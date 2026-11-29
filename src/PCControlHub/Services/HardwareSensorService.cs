@@ -41,7 +41,6 @@ public sealed class HardwareSensorService : IDisposable
         {
             _computer.Open();
             _isOpen = true;
-            Refresh();
         }
         catch
         {
@@ -122,16 +121,35 @@ public sealed class HardwareSensorService : IDisposable
         }
         else if (hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
         {
-            gpuName ??= hw.Name;
-            foreach (var s in hw.Sensors)
+            bool isDiscrete = hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd;
+            if (gpuName == null || isDiscrete)
             {
-                if (!s.Value.HasValue) continue;
-                if (s.SensorType == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                    gpuLoad = s.Value.Value;
-                else if (s.SensorType == SensorType.Temperature && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                    gpuTemp = s.Value.Value;
-                else if (s.SensorType == SensorType.Clock && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                    gpuClock = s.Value.Value;
+                double? thisLoad = null;
+                double? thisTemp = null;
+                double? thisClock = null;
+
+                foreach (var s in hw.Sensors)
+                {
+                    if (!s.Value.HasValue) continue;
+                    if (s.SensorType == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                        thisLoad = s.Value.Value;
+                    else if (s.SensorType == SensorType.Temperature && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                        thisTemp = s.Value.Value;
+                    else if (s.SensorType == SensorType.Clock && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                        thisClock = s.Value.Value;
+                }
+
+                if (isDiscrete || (gpuName == null && (thisLoad.HasValue || thisTemp.HasValue || thisClock.HasValue)))
+                {
+                    gpuName = hw.Name;
+                    gpuLoad = thisLoad ?? gpuLoad;
+                    gpuTemp = thisTemp ?? gpuTemp;
+                    gpuClock = thisClock ?? gpuClock;
+                }
+                else if (gpuName == null)
+                {
+                    gpuName = hw.Name;
+                }
             }
         }
 

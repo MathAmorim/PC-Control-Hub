@@ -460,8 +460,8 @@
                         </Border>
 
                         <!-- Sub-aba 0: Memória RAM -->
-                        <Border Style="{StaticResource PanelCardStyle}" Padding="24">
-                            <Border.Resources>
+                        <Border Padding="24">
+                            <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource PanelCardStyle}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
@@ -470,7 +470,7 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Border.Resources>
+                            </Border.Style>
                             <StackPanel>
                                 <DockPanel>
                                     <TextBlock Text="{Binding MemorySnapshot.StandbyGb, StringFormat={}{0:F2} GB em standby}" DockPanel.Dock="Right"
@@ -560,8 +560,8 @@
                         </StackPanel>
 
                         <!-- Sub-aba 2: Energia -->
-                        <Border Style="{StaticResource PanelCardStyle}">
-                            <Border.Resources>
+                        <Border>
+                            <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource PanelCardStyle}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
@@ -570,7 +570,7 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Border.Resources>
+                            </Border.Style>
                             <ItemsControl ItemsSource="{Binding PowerPlans}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

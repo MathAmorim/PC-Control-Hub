@@ -20,6 +20,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly HealthScoreService _healthScoreService;
     private readonly MaintenanceService _maintenanceService;
     private readonly UpdateService _updateService;
+    private readonly AppSettingsService _settingsService;
+    private readonly AppSettingsData _settings;
     private readonly GameProfileService _gameProfileService;
     private readonly StartupManagerService _startupManagerService;
     private readonly DebloatAndTweakService _debloatService;
@@ -106,6 +108,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _pingHost = "1.1.1.1";
     [ObservableProperty] private bool _isPingRunning;
     [ObservableProperty] private string _netPingSummary = "Pronto para testar";
+    [ObservableProperty] private bool _includeBetaUpdates;
 
     public double ScoreStrokeDashOffset => 383.27 * (1.0 - Math.Clamp(HealthScore, 0, 100) / 100.0);
 
@@ -121,6 +124,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _healthScoreService = new HealthScoreService();
         _maintenanceService = new MaintenanceService(_auditLogger);
         _updateService = new UpdateService();
+        _settingsService = new AppSettingsService();
+        _settings = _settingsService.Load();
+        _includeBetaUpdates = _settings.IncludeBetaUpdates;
         _gameProfileService = new GameProfileService(_auditLogger, _memoryService, _maintenanceService);
         _startupManagerService = new StartupManagerService(_auditLogger);
         _debloatService = new DebloatAndTweakService(_auditLogger);
@@ -174,6 +180,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnHealthScoreChanged(int value) => OnPropertyChanged(nameof(ScoreStrokeDashOffset));
     partial void OnPackageSearchQueryChanged(string value) => ApplyPackageFilter();
+    partial void OnIncludeBetaUpdatesChanged(bool value)
+    {
+        _settings.IncludeBetaUpdates = value;
+        _settingsService.Save(_settings);
+    }
 
     private void TickSensors()
     {
@@ -669,8 +680,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         BusyMessage = "Consultando GitHub Releases...";
         try
         {
-            var res = await _updateService.CheckForUpdatesAsync();
+            var res = await _updateService.CheckForUpdatesAsync(IncludeBetaUpdates);
             ShowNotice(res.Message);
+
+            if (res.UpdateAvailable && !string.IsNullOrWhiteSpace(res.ReleaseUrl))
+            {
+                OpenConfirmationModal(
+                    $"Atualização disponível: v{res.LatestVersion}",
+                    $"Você está usando a versão v{res.CurrentVersion}. Deseja abrir a página do release v{res.LatestVersion} no GitHub para baixar?",
+                    RiskLevel.Low,
+                    () =>
+                    {
+                        Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true });
+                        return Task.CompletedTask;
+                    });
+            }
         }
         finally
         {

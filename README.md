@@ -1,4 +1,4 @@
-# PC Control Hub *(Codinome)*
+# PC Control Hub
 
 > Utilitário desktop nativo para Windows 10/11 focado em monitoramento de hardware, otimização segura, gestão de memória/CPU para jogos, manutenção do sistema e diagnósticos integrados.
 

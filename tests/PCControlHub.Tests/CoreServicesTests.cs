@@ -84,7 +84,39 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("0.2.0-beta.1", AppInfo.Version);
+        Assert.Equal("0.2.0-beta.2", AppInfo.Version);
+    }
+
+    [Fact]
+    public void UpdateService_DetectsNewerPrereleaseWhenCurrentIsBeta()
+    {
+        const string sampleReleases = """
+            [
+              { "tag_name": "v0.1.0-beta.2", "prerelease": true, "draft": false, "html_url": "https://github.com/example/r1" },
+              { "tag_name": "v0.2.0-beta.1", "prerelease": true, "draft": false, "html_url": "https://github.com/example/r2" }
+            ]
+            """;
+
+        var result = UpdateService.EvaluateReleasesJson(sampleReleases, "0.1.0-beta.2", includePrereleases: true);
+
+        Assert.True(result.UpdateAvailable);
+        Assert.Equal("0.2.0-beta.1", result.LatestVersion);
+        Assert.Equal("https://github.com/example/r2", result.ReleaseUrl);
+    }
+
+    [Fact]
+    public void UpdateService_IgnoresPrereleaseWhenOnlyStableSelected()
+    {
+        const string sampleReleases = """
+            [
+              { "tag_name": "v0.2.0-beta.1", "prerelease": true, "draft": false, "html_url": "https://github.com/example/r2" }
+            ]
+            """;
+
+        var result = UpdateService.EvaluateReleasesJson(sampleReleases, "0.1.0", includePrereleases: false);
+
+        Assert.False(result.UpdateAvailable);
+        Assert.Null(result.LatestVersion);
     }
 
     [Fact]

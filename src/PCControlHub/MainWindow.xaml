@@ -919,19 +919,24 @@
                         </StackPanel.Style>
 
                         <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,20">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Verificar atualizações"
-                                        Command="{Binding CheckUpdatesCommand}" />
-                                <StackPanel>
-                                    <TextBlock FontSize="15" FontWeight="SemiBold">
-                                        <Run Text="{Binding ProductTitle, Mode=OneWay}" />
-                                        <Run Text=" · " />
-                                        <Run Text="{Binding AppVersionText, Mode=OneWay}" />
-                                    </TextBlock>
-                                    <TextBlock Text="Atualizações verificadas via GitHub Releases. Logs salvos localmente em %LOCALAPPDATA%\PCControlHub."
-                                               Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </DockPanel>
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Verificar atualizações"
+                                            Command="{Binding CheckUpdatesCommand}" />
+                                    <StackPanel>
+                                        <TextBlock FontSize="15" FontWeight="SemiBold">
+                                            <Run Text="{Binding ProductTitle, Mode=OneWay}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding AppVersionText, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="Atualizações verificadas via GitHub Releases. Logs salvos localmente em %LOCALAPPDATA%\PCControlHub."
+                                                   Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <CheckBox Content="Incluir versões Beta (pré-lançamentos) ao verificar atualizações"
+                                          IsChecked="{Binding IncludeBetaUpdates}"
+                                          Foreground="{StaticResource InkBrush}" Margin="0,14,0,0" />
+                            </StackPanel>
                         </Border>
 
                         <Border Style="{StaticResource PanelCardStyle}">

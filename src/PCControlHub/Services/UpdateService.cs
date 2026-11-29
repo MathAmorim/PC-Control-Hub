@@ -17,10 +17,10 @@ public sealed class UpdateService
         return client;
     }
 
-    public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(bool includePrereleases, CancellationToken cancellationToken = default)
     {
         string current = AppInfo.Version;
-        string url = $"https://api.github.com/repos/{AppInfo.GitHubOwner}/{AppInfo.GitHubRepo}/releases/latest";
+        string url = $"https://api.github.com/repos/{AppInfo.GitHubOwner}/{AppInfo.GitHubRepo}/releases?per_page=15";
 
         try
         {
@@ -35,33 +35,60 @@ public sealed class UpdateService
                 return new UpdateCheckResult(false, current, null, null, $"Não foi possível verificar atualizações (HTTP {(int)response.StatusCode}).");
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-
-            string? tagName = doc.RootElement.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
-            string? htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlEl) ? urlEl.GetString() : null;
-
-            if (string.IsNullOrWhiteSpace(tagName))
-            {
-                return new UpdateCheckResult(false, current, null, null, "Resposta de release sem tag de versão.");
-            }
-
-            string cleanLatest = tagName.Trim().TrimStart('v', 'V');
-            bool newer = IsNewerVersion(current, cleanLatest);
-
-            return new UpdateCheckResult(
-                newer,
-                current,
-                cleanLatest,
-                htmlUrl,
-                newer
-                    ? $"Nova versão disponível: v{cleanLatest} (atual: v{current})."
-                    : $"Você já está na versão mais recente (v{current}).");
+            string json = await response.Content.ReadAsStringAsync(cancellationToken);
+            return EvaluateReleasesJson(json, current, includePrereleases);
         }
         catch (Exception ex)
         {
             return new UpdateCheckResult(false, current, null, null, $"Erro ao verificar atualizações: {ex.Message}");
         }
+    }
+
+    public static UpdateCheckResult EvaluateReleasesJson(string json, string currentVersion, bool includePrereleases)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() == 0)
+        {
+            return new UpdateCheckResult(false, currentVersion, null, null, "Nenhum release publicado no GitHub até o momento.");
+        }
+
+        string? bestTag = null;
+        string? bestUrl = null;
+
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            bool isDraft = item.TryGetProperty("draft", out var draftEl) && draftEl.GetBoolean();
+            if (isDraft) continue;
+
+            bool isPre = item.TryGetProperty("prerelease", out var preEl) && preEl.GetBoolean();
+            if (isPre && !includePrereleases) continue;
+
+            string? tag = item.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
+            string? htmlUrl = item.TryGetProperty("html_url", out var urlEl) ? urlEl.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tag)) continue;
+
+            string cleanTag = tag.Trim().TrimStart('v', 'V');
+            if (bestTag == null || IsNewerVersion(bestTag, cleanTag))
+            {
+                bestTag = cleanTag;
+                bestUrl = htmlUrl;
+            }
+        }
+
+        if (bestTag == null)
+        {
+            return new UpdateCheckResult(false, currentVersion, null, null, "Nenhum release compatível encontrado no GitHub.");
+        }
+
+        bool newer = IsNewerVersion(currentVersion, bestTag);
+        return new UpdateCheckResult(
+            newer,
+            currentVersion,
+            bestTag,
+            bestUrl,
+            newer
+                ? $"Nova versão disponível: v{bestTag} (atual: v{currentVersion})."
+                : $"Você já está na versão mais recente (v{currentVersion}).");
     }
 
     public static bool IsNewerVersion(string current, string latest)

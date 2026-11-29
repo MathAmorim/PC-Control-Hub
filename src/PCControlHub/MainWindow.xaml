@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:PCControlHub.Controls"
         Title="PC Control Hub"
+        Icon="app.ico"
         Width="1280" Height="840"
         MinWidth="980" MinHeight="680"
         WindowStartupLocation="CenterScreen"
@@ -27,15 +28,7 @@
                 BorderThickness="0,0,1,0">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,26,22,18">
-                    <Border Width="36" Height="36" CornerRadius="8"
-                            Background="{StaticResource AccentSoftBrush}"
-                            BorderBrush="{StaticResource AccentBorderBrush}"
-                            BorderThickness="1"
-                            Margin="0,0,12,0">
-                        <TextBlock Text="PC" FontFamily="{StaticResource MonoFont}" FontWeight="Bold" FontSize="13"
-                                   Foreground="{StaticResource AccentBrush}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Image Source="app.ico" Width="36" Height="36" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding ProductTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
                         <TextBlock Text="DESKTOP UTILITY" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
@@ -468,7 +461,11 @@
                                     <TextBlock Text="{Binding MemorySnapshot.StandbyGb, StringFormat={}{0:F2} GB em standby}" DockPanel.Dock="Right"
                                                FontFamily="{StaticResource MonoFont}" FontSize="22" Foreground="{StaticResource AccentBrush}" />
                                     <StackPanel>
-                                        <TextBlock Text="Limpeza de memória em standby" FontSize="18" FontWeight="SemiBold" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Limpeza de memória em standby" FontSize="18" FontWeight="SemiBold" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="8,2" MinHeight="24" Margin="10,0,0,0"
+                                                    Command="{Binding ShowInfoCommand}" CommandParameter="standby-ram" />
+                                        </StackPanel>
                                         <TextBlock Text="Libera páginas em cache reutilizável via API nativa (NtSetSystemInformation) sem fechar aplicativos."
                                                    TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
                                     </StackPanel>
@@ -594,7 +591,11 @@
                                 <StackPanel>
                                     <Border Padding="20">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Limpar" Command="{Binding RequestCleanTempFilesCommand}" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
+                                                        Command="{Binding ShowInfoCommand}" CommandParameter="temp-files" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Limpar" Command="{Binding RequestCleanTempFilesCommand}" />
+                                            </StackPanel>
                                             <StackPanel>
                                                 <TextBlock Text="Arquivos temporários do sistema" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="{Binding CleanupSummary.FormattedSize, StringFormat={}Detectado: {0} em pastas temporárias seguras.}" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
@@ -603,7 +604,11 @@
                                     </Border>
                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestFlushDnsCommand}" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
+                                                        Command="{Binding ShowInfoCommand}" CommandParameter="flush-dns" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestFlushDnsCommand}" />
+                                            </StackPanel>
                                             <StackPanel>
                                                 <TextBlock Text="Limpar cache DNS (ipconfig /flushdns)" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="Renova o cache de resolução DNS local." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
@@ -612,7 +617,11 @@
                                     </Border>
                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunSfcCommand}" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
+                                                        Command="{Binding ShowInfoCommand}" CommandParameter="sfc" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunSfcCommand}" />
+                                            </StackPanel>
                                             <StackPanel>
                                                 <TextBlock Text="Verificar arquivos do sistema (sfc /scannow)" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="Verifica e repara arquivos protegidos do Windows." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
@@ -621,7 +630,11 @@
                                     </Border>
                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunDismCommand}" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
+                                                        Command="{Binding ShowInfoCommand}" CommandParameter="dism" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunDismCommand}" />
+                                            </StackPanel>
                                             <StackPanel>
                                                 <TextBlock Text="Reparar imagem do Windows (DISM /RestoreHealth)" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="Restaura a integridade da imagem do sistema operacional." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
@@ -654,7 +667,11 @@
                                 </Style>
                             </StackPanel.Style>
 
-                            <TextBlock Text="Ajustes de Privacidade, IA e Gaming (Reversíveis)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <TextBlock Text="Ajustes de Privacidade, IA e Gaming (Reversíveis)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="8,2" MinHeight="24" Margin="10,0,0,0"
+                                        Command="{Binding ShowInfoCommand}" CommandParameter="tweak" />
+                            </StackPanel>
                             <Border Style="{StaticResource PanelCardStyle}" Margin="0,0,0,20">
                                 <ItemsControl ItemsSource="{Binding SystemTweaks}">
                                     <ItemsControl.ItemTemplate>
@@ -786,22 +803,35 @@
                             </DockPanel>
                         </Border>
 
-                        <TextBox Text="{Binding PackageSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                 Padding="12,10" Margin="0,0,0,16"
-                                 Background="{StaticResource PanelBgBrush}" Foreground="{StaticResource InkBrush}"
-                                 BorderBrush="{StaticResource LineBrush}" />
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="{Binding PackageSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnPackageSearchKeyDown"
+                                     Padding="12,10"
+                                     Background="{StaticResource PanelBgBrush}" Foreground="{StaticResource InkBrush}"
+                                     BorderBrush="{StaticResource LineBrush}" />
+                            <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Buscar no winget"
+                                    Command="{Binding SearchWingetCommand}" Margin="10,0,0,0" />
+                            <Button Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Content="Catálogo padrão"
+                                    Visibility="{Binding IsWingetSearchActive, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding ResetPackageCatalogCommand}" Margin="8,0,0,0" />
+                        </Grid>
 
                         <ItemsControl ItemsSource="{Binding FilteredPackages}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <WrapPanel />
+                                    <UniformGrid Columns="3" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Style="{StaticResource PanelCardStyle}" Width="350" Padding="16" Margin="0,0,14,14">
+                                    <Border Style="{StaticResource PanelCardStyle}" Padding="16" Margin="0,0,12,12">
                                         <DockPanel>
-                                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                             <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource RaisedBgBrush}"
                                                     BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,12,0">
                                                 <TextBlock Text="{Binding Monogram}" FontFamily="{StaticResource MonoFont}" FontSize="16"
@@ -809,7 +839,7 @@
                                             </Border>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0">
+                                                <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
                                                     <Run Text="{Binding Category, Mode=OneWay}" />
                                                     <Run Text=" · " />
                                                     <Run Text="{Binding StatusText, Mode=OneWay}" />
@@ -839,8 +869,12 @@
                         <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,12">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Iniciar / Parar teste"
-                                            Command="{Binding ToggleMonitorTestCommand}" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
+                                                Command="{Binding ShowInfoCommand}" CommandParameter="monitor" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="{Binding MonitorTestButtonText}"
+                                                Command="{Binding ToggleMonitorTestCommand}" />
+                                    </StackPanel>
                                     <StackPanel>
                                         <TextBlock Text="Teste de Monitor (Taxa de atualização &amp; Ghosting)" FontSize="15.5" FontWeight="SemiBold" />
                                         <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0">
@@ -869,11 +903,17 @@
                             <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="20">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,12">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Zerar" Command="{Binding ResetMouseTestCommand}" />
-                                        <TextBlock Text="Teste de Mouse (Polling Rate &amp; Cliques)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
+                                                    Command="{Binding ShowInfoCommand}" CommandParameter="mouse" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="{Binding MouseLockButtonText}"
+                                                    Click="OnToggleMouseLockClick" Margin="0,0,8,0" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Zerar" Command="{Binding ResetMouseTestCommand}" />
+                                        </StackPanel>
+                                        <TextBlock Text="Teste de Mouse" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     </DockPanel>
 
-                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                    <Border x:Name="MouseTestArea" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                                             CornerRadius="6" Height="120" Margin="0,0,0,12"
                                             MouseMove="OnMouseTestAreaMove" MouseDown="OnMouseTestAreaDown">
                                         <TextBlock Text="Mova o mouse e clique aqui dentro para medir Hz e double-click"
@@ -893,7 +933,7 @@
                                 <StackPanel>
                                     <TextBlock Text="Teste de Rede (Ping, Jitter &amp; Perda de Pacotes)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
                                     <DockPanel Margin="0,0,0,14">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Iniciar / Parar" Command="{Binding RunPingTestCommand}" Margin="10,0,0,0" />
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="{Binding PingButtonText}" Command="{Binding RunPingTestCommand}" Margin="10,0,0,0" />
                                         <TextBox Text="{Binding PingHost, UpdateSourceTrigger=PropertyChanged}" Padding="10,8"
                                                  Background="{StaticResource BaseBgBrush}" Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" />
                                     </DockPanel>
@@ -914,13 +954,17 @@
 
                             <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="20">
                                 <StackPanel>
-                                    <DockPanel Margin="0,0,0,12">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Ligar / Desligar Overlay" Command="{Binding ToggleOverlayCommand}" />
-                                        <StackPanel>
-                                            <TextBlock Text="Overlay de Jogo (ETW · Alt + O)" FontSize="15" FontWeight="SemiBold" />
-                                            <TextBlock Text="Compatível com anti-cheats (sem injeção de DLL, modo Borderless)." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Overlay de Jogo (ETW · Alt + O)" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Compatível com anti-cheats (sem injeção de DLL, modo Borderless)." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
-                                    </DockPanel>
+                                        <Button Grid.Column="1" Style="{StaticResource PrimaryButtonStyle}" Content="{Binding OverlayButtonText}" Command="{Binding ToggleOverlayCommand}" Margin="14,0,0,0" VerticalAlignment="Top" />
+                                    </Grid>
 
                                     <WrapPanel Margin="0,6,0,12">
                                         <CheckBox Content="FPS / 1% Low" IsChecked="{Binding OverlayShowFps}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
@@ -1055,15 +1099,18 @@
                     </DockPanel>
 
                     <Border Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBorderBrush}"
-                            BorderThickness="1" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,12">
+                            BorderThickness="1" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,12"
+                            Visibility="{Binding ModalShowRiskBadge, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding ModalRiskLabel}" FontSize="12" Foreground="{StaticResource AccentBrush}" />
                     </Border>
 
                     <TextBlock Text="{Binding ModalDescription}" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource MutedBrush}" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
-                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancelar" Command="{Binding CloseModalCommand}" Margin="0,0,10,0" />
-                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Confirmar" Command="{Binding ConfirmModalCommand}" />
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancelar"
+                                Visibility="{Binding ModalShowCancelButton, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding CloseModalCommand}" Margin="0,0,10,0" />
+                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="{Binding ModalConfirmText}" Command="{Binding ConfirmModalCommand}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

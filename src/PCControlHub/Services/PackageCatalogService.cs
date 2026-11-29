@@ -121,14 +121,69 @@ public sealed class PackageCatalogService
         return (ok, fail);
     }
 
-    private static async Task<HashSet<string>> QueryInstalledWingetIdsAsync()
+    public async Task<IReadOnlyList<CatalogPackageItem>> SearchWingetAsync(string query)
+    {
+        string sanitized = new string(query.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '.' || c == '_').ToArray()).Trim();
+        if (string.IsNullOrWhiteSpace(sanitized))
+            return Array.Empty<CatalogPackageItem>();
+
+        var installedTask = QueryInstalledWingetIdsAsync();
+        var searchTask = RunWingetCaptureAsync($"search \"{sanitized}\" --accept-source-agreements");
+        await Task.WhenAll(installedTask, searchTask);
+
+        return ParseWingetSearchResults(await searchTask, await installedTask);
+    }
+
+    public static IReadOnlyList<CatalogPackageItem> ParseWingetSearchResults(string output, HashSet<string> installedIds)
+    {
+        var results = new List<CatalogPackageItem>();
+        if (string.IsNullOrWhiteSpace(output)) return results;
+
+        bool passedSeparator = false;
+        foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string line = rawLine.Trim();
+            if (line.StartsWith("---", StringComparison.Ordinal))
+            {
+                passedSeparator = true;
+                continue;
+            }
+            if (!passedSeparator || line.Length < 5) continue;
+
+            // Separa colunas por 2+ espaços (formato padrão da tabela do winget search)
+            var cols = System.Text.RegularExpressions.Regex.Split(line, @"\s{2,}");
+            if (cols.Length < 2) continue;
+
+            string name = cols[0].Trim();
+            string id = cols[1].Trim();
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id) || !id.Contains('.'))
+                continue;
+
+            bool installed = installedIds.Contains(id);
+            results.Add(new CatalogPackageItem
+            {
+                Name = name,
+                Id = id,
+                Category = "winget",
+                Scope = "machine",
+                IsInstalled = installed,
+                StatusText = installed ? "Instalado" : "Disponível"
+            });
+
+            if (results.Count >= 30) break;
+        }
+
+        return results;
+    }
+
+    private static async Task<string> RunWingetCaptureAsync(string arguments)
     {
         try
         {
             var psi = new ProcessStartInfo
             {
                 FileName = "winget",
-                Arguments = "list --accept-source-agreements",
+                Arguments = arguments,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -137,15 +192,21 @@ public sealed class PackageCatalogService
             };
 
             using var proc = Process.Start(psi);
-            if (proc == null) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (proc == null) return string.Empty;
             string output = await proc.StandardOutput.ReadToEndAsync();
             await proc.WaitForExitAsync();
-            return ParseWingetInstalledIds(output);
+            return output;
         }
         catch
         {
-            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return string.Empty;
         }
+    }
+
+    private static async Task<HashSet<string>> QueryInstalledWingetIdsAsync()
+    {
+        string output = await RunWingetCaptureAsync("list --accept-source-agreements");
+        return ParseWingetInstalledIds(output);
     }
 
     private static async Task<int> RunWingetAsync(string arguments)

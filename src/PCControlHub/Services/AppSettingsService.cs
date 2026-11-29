@@ -6,6 +6,7 @@ namespace PCControlHub.Services;
 public sealed class AppSettingsData
 {
     public bool IncludeBetaUpdates { get; set; } = AppInfo.Version.Contains('-', StringComparison.Ordinal);
+    public bool WingetSearchDisclaimerAccepted { get; set; }
 }
 
 public sealed class AppSettingsService

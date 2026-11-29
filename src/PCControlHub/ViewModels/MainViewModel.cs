@@ -93,6 +93,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _modalDescription = string.Empty;
     [ObservableProperty] private string _modalRiskLabel = "Risco Baixo";
     [ObservableProperty] private bool _modalIsHighRisk;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ModalShowCancelButton))]
+    private bool _modalIsInfoOnly;
+
+    public bool ModalShowCancelButton => !ModalIsInfoOnly;
+    [ObservableProperty] private string _modalConfirmText = "Confirmar";
+    [ObservableProperty] private bool _modalShowRiskBadge = true;
 
     // Fase 2: Novo Perfil de Jogo
     [ObservableProperty] private string _newGameName = string.Empty;
@@ -103,20 +110,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Fase 2: Catálogo Winget
     [ObservableProperty] private string _packageSearchQuery = string.Empty;
     [ObservableProperty] private string _wingetProgressText = string.Empty;
+    [ObservableProperty] private bool _isWingetSearchActive;
 
     // Fase 2: Testes Integrados
-    [ObservableProperty] private bool _isMonitorTestRunning;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MonitorTestButtonText))]
+    private bool _isMonitorTestRunning;
+
+    public string MonitorTestButtonText => IsMonitorTestRunning ? "Parar teste" : "Iniciar teste";
+
     [ObservableProperty] private int _mouseCurrentHz;
     [ObservableProperty] private int _mousePeakHz;
     [ObservableProperty] private int _mouseTotalClicks;
     [ObservableProperty] private int _mouseDoubleClickFaults;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MouseLockButtonText))]
+    private bool _isMouseLocked;
+
+    public string MouseLockButtonText => IsMouseLocked ? "Soltar mouse (ESC)" : "Travar mouse (ESC solta)";
+
     [ObservableProperty] private string _pingHost = "1.1.1.1";
-    [ObservableProperty] private bool _isPingRunning;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PingButtonText))]
+    private bool _isPingRunning;
+
+    public string PingButtonText => IsPingRunning ? "Parar" : "Iniciar";
+
     [ObservableProperty] private string _netPingSummary = "Pronto para testar";
     [ObservableProperty] private bool _includeBetaUpdates;
 
     // Fase 3: Overlay, SpeedTest, Revisão Semanal
-    [ObservableProperty] private bool _isOverlayEnabled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayButtonText))]
+    private bool _isOverlayEnabled;
+
+    public string OverlayButtonText => IsOverlayEnabled ? "Desligar Overlay" : "Ligar Overlay";
     [ObservableProperty] private int _overlayCornerIndex = 0;
     [ObservableProperty] private bool _overlayShowFps = true;
     [ObservableProperty] private bool _overlayShowFrametime = true;
@@ -277,6 +305,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void ApplyPackageFilter()
     {
+        if (IsWingetSearchActive) return;
+
         FilteredPackages.Clear();
         string q = PackageSearchQuery.Trim();
         foreach (var pkg in _allPackages)
@@ -288,6 +318,67 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 FilteredPackages.Add(pkg);
             }
         }
+    }
+
+    [RelayCommand]
+    private async Task SearchWingetAsync()
+    {
+        string query = PackageSearchQuery.Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            ShowNotice("Digite o nome de um programa para buscar no winget.");
+            return;
+        }
+
+        if (!_settings.WingetSearchDisclaimerAccepted)
+        {
+            OpenConfirmationModal(
+                "Aviso sobre busca pública do winget",
+                "Os resultados vêm diretamente dos repositórios públicos do winget. Antes de instalar, confira sempre o Nome e o ID oficial do pacote (ex.: Microsoft.Office vs terceiros). O PC Control Hub não se responsabiliza por aplicativos de terceiros instalados através da busca aberta.",
+                RiskLevel.Medium,
+                async () =>
+                {
+                    _settings.WingetSearchDisclaimerAccepted = true;
+                    _settingsService.Save(_settings);
+                    await ExecuteWingetSearchAsync(query);
+                },
+                confirmText: "Entendi e aceito");
+            return;
+        }
+
+        await ExecuteWingetSearchAsync(query);
+    }
+
+    private async Task ExecuteWingetSearchAsync(string query)
+    {
+        IsBusy = true;
+        BusyMessage = $"Buscando '{query}' no winget...";
+        try
+        {
+            var results = await _packageCatalogService.SearchWingetAsync(query);
+            IsWingetSearchActive = true;
+            FilteredPackages.Clear();
+            foreach (var item in results)
+                FilteredPackages.Add(item);
+
+            WingetProgressText = results.Count > 0
+                ? $"{results.Count} resultado(s) encontrado(s) no winget para '{query}'."
+                : $"Nenhum pacote encontrado no winget para '{query}'.";
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyMessage = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private void ResetPackageCatalog()
+    {
+        IsWingetSearchActive = false;
+        PackageSearchQuery = string.Empty;
+        WingetProgressText = string.Empty;
+        ApplyPackageFilter();
     }
 
     private void EvaluateHealth()
@@ -544,7 +635,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RequestInstallSelectedPackages()
     {
-        var selected = _allPackages.Where(p => p.IsSelected).ToList();
+        var selected = FilteredPackages.Where(p => p.IsSelected)
+            .Concat(_allPackages.Where(p => p.IsSelected))
+            .DistinctBy(p => p.Id)
+            .ToList();
         if (selected.Count == 0)
         {
             ShowNotice("Selecione ao menos um aplicativo para instalar.");
@@ -707,17 +801,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var res = await _updateService.CheckForUpdatesAsync(IncludeBetaUpdates);
             ShowNotice(res.Message);
 
-            if (res.UpdateAvailable && !string.IsNullOrWhiteSpace(res.ReleaseUrl))
+            if (res.UpdateAvailable)
             {
-                OpenConfirmationModal(
-                    $"Atualização disponível: v{res.LatestVersion}",
-                    $"Você está usando a versão v{res.CurrentVersion}. Deseja abrir a página do release v{res.LatestVersion} no GitHub para baixar?",
-                    RiskLevel.Low,
-                    () =>
-                    {
-                        Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true });
-                        return Task.CompletedTask;
-                    });
+                if (!string.IsNullOrWhiteSpace(res.InstallerDownloadUrl))
+                {
+                    OpenConfirmationModal(
+                        $"Atualização disponível: v{res.LatestVersion}",
+                        $"Você está usando a versão v{res.CurrentVersion}. Deseja baixar e instalar a versão v{res.LatestVersion} automaticamente agora?",
+                        RiskLevel.Low,
+                        async () =>
+                        {
+                            var installRes = await _updateService.DownloadAndInstallUpdateAsync(
+                                res.InstallerDownloadUrl,
+                                msg => App.Current?.Dispatcher.Invoke(() => BusyMessage = msg));
+                            ShowNotice(installRes.Summary);
+                            if (installRes.Success)
+                                App.Current?.Dispatcher.Invoke(() => App.Current.Shutdown());
+                        },
+                        confirmText: "Baixar e instalar");
+                }
+                else if (!string.IsNullOrWhiteSpace(res.ReleaseUrl))
+                {
+                    OpenConfirmationModal(
+                        $"Atualização disponível: v{res.LatestVersion}",
+                        $"Você está usando a versão v{res.CurrentVersion}. Deseja abrir a página do release v{res.LatestVersion} no GitHub para baixar?",
+                        RiskLevel.Low,
+                        () =>
+                        {
+                            Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true });
+                            return Task.CompletedTask;
+                        },
+                        confirmText: "Abrir GitHub");
+                }
             }
         }
         finally
@@ -775,7 +890,60 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowNotice(res.Summary);
     }
 
-    private void OpenConfirmationModal(string title, string description, RiskLevel risk, Func<Task> onConfirm)
+    [RelayCommand]
+    private void ShowInfo(string? topicKey)
+    {
+        (string title, string body) = topicKey switch
+        {
+            "monitor" => (
+                "Como interpretar o Teste de Monitor",
+                "• Taxa Medida (Hz): deve ficar próxima da taxa configurada no Windows (ex.: 60, 120, 144 ou 240 Hz).\n" +
+                "• Frame Time (ms): tempo entre quadros (1000 ÷ Hz). Em 144 Hz é ~6,94 ms; em 60 Hz é ~16,67 ms.\n" +
+                "• Faixas em movimento: a faixa superior roda na taxa nativa (VSync) e a inferior simula 60 Hz. Se a faixa superior deixar rastro borrado ou duplicado, há ghosting/overshoot no painel."),
+            "mouse" => (
+                "Como interpretar o Teste de Mouse",
+                "• Polling Rate (Hz): mova o mouse em círculos contínuos dentro da caixa. Valores comuns são 125 Hz (escritório), 500 Hz ou 1000+ Hz (gamer).\n" +
+                "• Double-Click: conta cliques consecutivos com intervalo menor que 80 ms. Se subir com um único clique físico, o switch pode estar com desgaste.\n" +
+                "• Use 'Travar mouse' para não sair da caixa e pressione ESC para soltar."),
+            "standby-ram" => (
+                "O que faz a Limpeza de Memória Standby",
+                "A memória standby armazena dados em cache que o Windows pode reaproveitar. Limpá-la via NtSetSystemInformation libera RAM física imediatamente para jogos pesados sem fechar nenhum programa aberto."),
+            "temp-files" => (
+                "O que limpa Arquivos Temporários",
+                "Remove apenas arquivos temporários sem uso em %TEMP% e Windows\\Temp. Documentos, imagens, downloads e configurações de aplicativos nunca são tocados."),
+            "flush-dns" => (
+                "O que faz ipconfig /flushdns",
+                "Apaga o cache local de endereços DNS do Windows, útil para resolver rotas antigas ou problemas de conexão após trocar de DNS/roteador."),
+            "sfc" => (
+                "O que faz sfc /scannow",
+                "O Verificador de Arquivos do Sistema analisa e repara arquivos protegidos e corrompidos do Windows usando o cache local oficial."),
+            "dism" => (
+                "O que faz DISM /RestoreHealth",
+                "Repara a imagem base do Windows (Component Store) via Windows Update quando o SFC encontra arquivos que não consegue corrigir sozinho."),
+            "power-plans" => (
+                "Como funcionam os Planos de Energia",
+                "Controlam agressividade de clock da CPU, estados de suspensão e economia. 'Alto desempenho' evita quedas de clock em jogos; você pode reverter para o plano anterior em 1 clique no histórico."),
+            "tweak" => (
+                "Sobre os Ajustes de Privacidade & Gaming",
+                "Cada ajuste grava o valor anterior do Registro no histórico auditável antes de aplicar a mudança, permitindo reverter individualmente em 'Configurações & Logs'."),
+            _ => ("Informação", "Selecione uma opção para ver detalhes.")
+        };
+
+        ModalTitle = title;
+        ModalDescription = body;
+        ModalShowRiskBadge = false;
+        ModalIsInfoOnly = true;
+        ModalConfirmText = "Entendi";
+        _pendingModalAction = null;
+        IsModalOpen = true;
+    }
+
+    private void OpenConfirmationModal(
+        string title,
+        string description,
+        RiskLevel risk,
+        Func<Task> onConfirm,
+        string confirmText = "Confirmar")
     {
         ModalTitle = title;
         ModalDescription = description;
@@ -787,6 +955,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ => "Risco Baixo"
         };
         ModalIsHighRisk = risk != RiskLevel.Low;
+        ModalShowRiskBadge = true;
+        ModalIsInfoOnly = false;
+        ModalConfirmText = confirmText;
         _pendingModalAction = onConfirm;
         IsModalOpen = true;
     }

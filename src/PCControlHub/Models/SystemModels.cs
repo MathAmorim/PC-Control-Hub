@@ -81,7 +81,8 @@ public sealed record UpdateCheckResult(
     string CurrentVersion,
     string? LatestVersion,
     string? ReleaseUrl,
-    string Message);
+    string Message,
+    string? InstallerDownloadUrl = null);
 
 public sealed record CommandExecutionResult(
     int ExitCode,

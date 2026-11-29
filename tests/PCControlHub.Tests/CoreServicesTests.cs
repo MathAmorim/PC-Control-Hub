@@ -84,7 +84,27 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("0.3.0-beta.1", AppInfo.Version);
+        Assert.Equal("1.0.0", AppInfo.Version);
+    }
+
+    [Fact]
+    public void PackageCatalogService_ParsesWingetSearchResults()
+    {
+        const string sampleSearch = """
+            Nome               Id                         Versão   Origem
+            ---------------------------------------------------------------
+            Notepad++          Notepad++.Notepad++        8.7.5    winget
+            OBS Studio         OBSProject.OBSStudio       31.0.0   winget
+            """;
+
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "OBSProject.OBSStudio" };
+        var results = PackageCatalogService.ParseWingetSearchResults(sampleSearch, installed);
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal("Notepad++.Notepad++", results[0].Id);
+        Assert.False(results[0].IsInstalled);
+        Assert.Equal("OBSProject.OBSStudio", results[1].Id);
+        Assert.True(results[1].IsInstalled);
     }
 
     [Fact]

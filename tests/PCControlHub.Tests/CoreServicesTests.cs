@@ -1,0 +1,89 @@
+using PCControlHub.Models;
+using PCControlHub.Services;
+using Xunit;
+
+namespace PCControlHub.Tests;
+
+public sealed class CoreServicesTests
+{
+    [Fact]
+    public void ParsePowerPlans_ExtractsDynamicPlansAndActiveFlag()
+    {
+        const string sampleOutput = """
+            Existing Power Schemes (* Active)
+            -----------------------------------
+            Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Equilibrado) *
+            Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (Alto desempenho)
+            Power Scheme GUID: a1841308-3541-4fab-bc81-f71556f20b4a  (Economia de energia)
+            """;
+
+        var plans = MaintenanceService.ParsePowerPlans(sampleOutput);
+
+        Assert.Equal(3, plans.Count);
+        Assert.True(plans[0].IsActive);
+        Assert.Equal("Equilibrado", plans[0].Name);
+        Assert.False(plans[1].IsActive);
+        Assert.Equal("Alto desempenho", plans[1].Name);
+    }
+
+    [Fact]
+    public void HealthScoreService_ReducesScoreWhenStandbyAndTempAreHigh()
+    {
+        var service = new HealthScoreService();
+        var mem = new MemorySnapshot(
+            TotalBytes: 16UL * 1024 * 1024 * 1024,
+            AvailableBytes: 8UL * 1024 * 1024 * 1024,
+            UsedBytes: 8UL * 1024 * 1024 * 1024,
+            StandbyBytes: 3UL * 1024 * 1024 * 1024);
+
+        var cleanup = new CleanupSummary(500L * 1024 * 1024, 120, new[] { "C:\\Temp" });
+        var plan = new PowerPlanInfo(Guid.NewGuid(), "Economia de energia", true);
+
+        var report = service.Evaluate(mem, cleanup, plan, cpuTemperatureCelsius: 85.0);
+
+        Assert.True(report.Score < 80);
+        Assert.Equal(4, report.Recommendations.Count);
+    }
+
+    [Fact]
+    public void AuditLoggerService_PersistsAndMarksReverted()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new AuditLoggerService(tempDir);
+            var entry = logger.RecordAction("Energia", "Alterar plano", "guid-1|Equilibrado", "guid-2|Alto", AuditRevertType.PowerPlan);
+
+            Assert.True(entry.IsReversible);
+            Assert.False(entry.IsReverted);
+
+            logger.MarkReverted(entry.Id);
+            var loaded = logger.GetEntries();
+
+            Assert.Single(loaded);
+            Assert.True(loaded[0].IsReverted);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("0.1.0-beta.1", "0.1.0", true)]
+    [InlineData("0.1.0-beta.1", "0.1.0-beta.2", true)]
+    [InlineData("0.1.0", "0.2.0", true)]
+    [InlineData("0.1.0", "0.1.0", false)]
+    [InlineData("1.2.0", "1.1.9", false)]
+    public void UpdateService_ComparesSemanticVersionsCorrectly(string current, string latest, bool expected)
+    {
+        Assert.Equal(expected, UpdateService.IsNewerVersion(current, latest));
+    }
+
+    [Fact]
+    public void AppInfo_ExposesSemanticVersionFromCsproj()
+    {
+        Assert.Equal("0.1.0-beta.1", AppInfo.Version);
+    }
+}

@@ -1,0 +1,689 @@
+<Window x:Class="PCControlHub.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PCControlHub.Controls"
+        Title="PC Control Hub"
+        Width="1280" Height="820"
+        MinWidth="980" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BaseBgBrush}"
+        Foreground="{StaticResource InkBrush}"
+        FontFamily="{StaticResource SansFont}">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- SIDEBAR FIXA -->
+        <Border Grid.Column="0"
+                Background="{StaticResource SidebarBgBrush}"
+                BorderBrush="{StaticResource LineBrush}"
+                BorderThickness="0,0,1,0">
+            <DockPanel LastChildFill="True">
+                <!-- Logo / Brand -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,26,22,18">
+                    <Border Width="36" Height="36" CornerRadius="8"
+                            Background="{StaticResource AccentSoftBrush}"
+                            BorderBrush="{StaticResource AccentBorderBrush}"
+                            BorderThickness="1"
+                            Margin="0,0,12,0">
+                        <TextBlock Text="PC" FontFamily="{StaticResource MonoFont}" FontWeight="Bold" FontSize="13"
+                                   Foreground="{StaticResource AccentBrush}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ProductTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                        <TextBlock Text="DESKTOP UTILITY" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock DockPanel.Dock="Top" Text="WORKSPACE" Margin="22,8,22,10"
+                           FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+
+                <!-- Footer da Sidebar com Versão Dinâmica -->
+                <Border DockPanel.Dock="Bottom" Margin="14,12,14,18" Padding="14"
+                        Style="{StaticResource PanelCardStyle}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Ellipse Width="6" Height="6" Fill="{StaticResource SuccessBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <TextBlock Text="SISTEMA NATIVO" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource SuccessBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="Você está no controle. Nenhuma alteração sem confirmação."
+                                   TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="{StaticResource MutedBrush}" />
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0">
+                            <DockPanel>
+                                <TextBlock Text="{Binding AppVersionText}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="WINDOWS" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Menu Lateral -->
+                <StackPanel Margin="12,0">
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" IsChecked="True" Tag="0" Checked="OnNavChecked">
+                        <TextBlock Text="Painel" />
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="1" Checked="OnNavChecked">
+                        <TextBlock Text="Hardware Monitor" />
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="2" Checked="OnNavChecked">
+                        <TextBlock Text="Otimizar" />
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="3" Checked="OnNavChecked">
+                        <TextBlock Text="Configurações &amp; Logs" />
+                    </RadioButton>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ÁREA PRINCIPAL -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="60" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- HEADER -->
+            <Border Grid.Row="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="28,0">
+                <DockPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Workspace" Foreground="{StaticResource MutedBrush}" FontSize="13" />
+                        <TextBlock Text=" / " Foreground="{StaticResource MutedBrush}" FontSize="13" />
+                        <TextBlock Text="{Binding CurrentPageTitle}" Foreground="{StaticResource InkBrush}" FontSize="13" FontWeight="Medium" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding BusyMessage}"
+                                   Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                                   Foreground="{StaticResource AccentBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        <Button Style="{StaticResource SecondaryButtonStyle}"
+                                Command="{Binding RequestCreateRestorePointCommand}"
+                                Content="Ponto de restauração" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- CONTEÚDO SCROLLÁVEL -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,24">
+                <StackPanel MaxWidth="1120">
+
+                    <!-- Cabeçalho da Página -->
+                    <DockPanel Margin="0,0,0,20">
+                        <StackPanel>
+                            <TextBlock Text="{Binding CurrentPageTitle}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
+                            <TextBlock Text="{Binding CurrentPageSubtitle}" FontSize="13.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Banner de Notificação -->
+                    <Border Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}"
+                            Background="{StaticResource AccentSoftBrush}"
+                            BorderBrush="{StaticResource AccentBorderBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="14,11" Margin="0,0,0,18">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Fechar"
+                                    Style="{StaticResource SecondaryButtonStyle}" Padding="10,4" MinHeight="28"
+                                    Command="{Binding DismissNoticeCommand}" />
+                            <TextBlock Text="{Binding NoticeMessage}" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" FontSize="13" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Banner Sob Demanda: PawnIO (Oculto por padrão; aparece só quando sensores protegidos exigem o driver) -->
+                    <Border Visibility="{Binding ShowPawnIOBanner, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource PanelCardStyle}"
+                            BorderBrush="{StaticResource WarningBorderBrush}"
+                            Background="{StaticResource WarningSoftBrush}"
+                            Padding="18" Margin="0,0,0,20">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Permitir e instalar PawnIO"
+                                        Command="{Binding RequestInstallPawnIOCommand}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Dispensar"
+                                        Command="{Binding DismissPawnIOBannerCommand}" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Driver PawnIO necessário para sensores protegidos" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource WarningBrush}" />
+                                <TextBlock Text="Temperaturas e clocks detalhados da CPU estão bloqueados pelo sistema sem o driver PawnIO. Você pode instalá-lo agora com sua permissão ou continuar sem ele."
+                                           TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- ==================== PÁGINA 0: PAINEL ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <!-- Hero Score + Check-up -->
+                        <Border Style="{StaticResource PanelCardStyle}" Margin="0,0,0,22">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="1.15*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Score Circular -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="24">
+                                    <Grid Width="136" Height="136" Margin="0,0,22,0">
+                                        <Ellipse Stroke="{StaticResource LineBrush}" StrokeThickness="6" />
+                                        <Ellipse Stroke="{StaticResource AccentBrush}" StrokeThickness="6"
+                                                 StrokeDashArray="383.27 383.27"
+                                                 StrokeDashOffset="{Binding ScoreStrokeDashOffset}"
+                                                 StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                 RenderTransformOrigin="0.5,0.5">
+                                            <Ellipse.RenderTransform>
+                                                <RotateTransform Angle="-90" />
+                                            </Ellipse.RenderTransform>
+                                        </Ellipse>
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                <TextBlock Text="{Binding HealthScore}" FontFamily="{StaticResource MonoFont}" FontSize="34" FontWeight="SemiBold" />
+                                                <TextBlock Text="%" FontFamily="{StaticResource MonoFont}" FontSize="15" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="2,0,0,5" />
+                                            </StackPanel>
+                                            <TextBlock Text="SAÚDE DO PC" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel VerticalAlignment="Center">
+                                        <Border Background="{StaticResource SuccessSoftBrush}" BorderBrush="{StaticResource SuccessBorderBrush}"
+                                                BorderThickness="1" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,10">
+                                            <TextBlock Text="{Binding HealthBadge}" FontSize="11.5" Foreground="{StaticResource SuccessBrush}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding HealthHeadline}" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding LastCheckupText}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Ação Principal Check-up -->
+                                <Border Grid.Column="1" Background="{StaticResource RaisedBgBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0"
+                                        CornerRadius="0,8,8,0" Padding="26">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Menos ruído. Mais desempenho." FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                                        <TextBlock Text="Analise memória em standby, arquivos temporários e plano de energia ativo sem encerrar aplicativos."
+                                                   TextWrapping="Wrap" FontSize="13" LineHeight="20" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,16" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
+                                                IsEnabled="{Binding IsNotBusy}"
+                                                Command="{Binding RunCheckupCommand}"
+                                                Content="Executar check-up" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- Telemetria em Tempo Real (3 cards) -->
+                        <TextBlock Text="Telemetria em tempo real" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
+                        <Grid Margin="0,0,0,22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Card CPU -->
+                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}">
+                                <StackPanel>
+                                    <DockPanel Margin="18,16,18,0">
+                                        <TextBlock Text="{Binding CpuCard.Title}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding CpuCard.FormattedTemperature}" HorizontalAlignment="Right"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <DockPanel Margin="18,14,18,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding CpuCard.PrimaryValue, StringFormat={}{0:F1}}" FontFamily="{StaticResource MonoFont}" FontSize="26" />
+                                            <TextBlock Text="%" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="3,0,0,4" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CpuCard.DetailText}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                    </DockPanel>
+                                    <controls:SparklineChart Height="56" Margin="0,8,0,0" Values="{Binding CpuCard.HistoryPoints}" />
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,10">
+                                        <TextBlock Text="{Binding CpuCard.ModelName}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card GPU -->
+                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}">
+                                <StackPanel>
+                                    <DockPanel Margin="18,16,18,0">
+                                        <TextBlock Text="{Binding GpuCard.Title}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding GpuCard.FormattedTemperature}" HorizontalAlignment="Right"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <DockPanel Margin="18,14,18,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding GpuCard.PrimaryValue, StringFormat={}{0:F1}}" FontFamily="{StaticResource MonoFont}" FontSize="26" />
+                                            <TextBlock Text="%" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="3,0,0,4" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding GpuCard.DetailText}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                    </DockPanel>
+                                    <controls:SparklineChart Height="56" Margin="0,8,0,0" Values="{Binding GpuCard.HistoryPoints}" />
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,10">
+                                        <TextBlock Text="{Binding GpuCard.ModelName}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card RAM -->
+                            <Border Grid.Column="4" Style="{StaticResource PanelCardStyle}">
+                                <StackPanel>
+                                    <DockPanel Margin="18,16,18,0">
+                                        <TextBlock Text="{Binding RamCard.Title}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding MemorySnapshot.StandbyGb, StringFormat={}Standby {0:F1} GB}" HorizontalAlignment="Right"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <DockPanel Margin="18,14,18,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding RamCard.PrimaryValue, StringFormat={}{0:F1}}" FontFamily="{StaticResource MonoFont}" FontSize="26" />
+                                            <TextBlock Text="%" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="3,0,0,4" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding RamCard.DetailText}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                    </DockPanel>
+                                    <controls:SparklineChart Height="56" Margin="0,8,0,0" Values="{Binding RamCard.HistoryPoints}" />
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,10">
+                                        <TextBlock Text="{Binding RamCard.ModelName}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Recomendações + Plano de Energia -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.5*" />
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}">
+                                <StackPanel>
+                                    <DockPanel Margin="18,14" >
+                                        <TextBlock Text="Recomendações do sistema" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Recommendations.Count, StringFormat={}{0} item(ns)}" HorizontalAlignment="Right"
+                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <ItemsControl ItemsSource="{Binding Recommendations}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,14">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Revisar"
+                                                                Command="{Binding DataContext.RequestRecommendationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ImpactLabel}" FontFamily="{StaticResource MonoFont}"
+                                                                   FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}" FontWeight="Medium" FontSize="13.5" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <DockPanel LastChildFill="False">
+                                    <TextBlock DockPanel.Dock="Top" Text="Plano de energia ativo" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                    <TextBlock DockPanel.Dock="Top" Text="{Binding ActivePowerPlanName}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+                                    <TextBlock DockPanel.Dock="Top" Text="Detectado dinamicamente via powercfg. Alterações ficam registradas para reversão."
+                                               TextWrapping="Wrap" FontSize="12.5" LineHeight="18" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,18" />
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- ==================== PÁGINA 1: HARDWARE MONITOR & MEU PC ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="1">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <Grid Margin="0,0,0,22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="18">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="CPU" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding CpuCard.FormattedTemperature}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding CpuCard.PrimaryValue, StringFormat={}{0:F1} %}" FontFamily="{StaticResource MonoFont}" FontSize="28" Margin="0,10,0,2" />
+                                    <TextBlock Text="{Binding CpuCard.DetailText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    <controls:SparklineChart Height="110" Margin="0,12,0,10" Values="{Binding CpuCard.HistoryPoints}" />
+                                    <TextBlock Text="{Binding CpuCard.ModelName}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}" Padding="18">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="GPU" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding GpuCard.FormattedTemperature}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding GpuCard.PrimaryValue, StringFormat={}{0:F1} %}" FontFamily="{StaticResource MonoFont}" FontSize="28" Margin="0,10,0,2" />
+                                    <TextBlock Text="{Binding GpuCard.DetailText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    <controls:SparklineChart Height="110" Margin="0,12,0,10" Values="{Binding GpuCard.HistoryPoints}" />
+                                    <TextBlock Text="{Binding GpuCard.ModelName}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="4" Style="{StaticResource PanelCardStyle}" Padding="18">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="Memória RAM" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding MemorySnapshot.StandbyGb, StringFormat={}Standby {0:F1} GB}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding RamCard.PrimaryValue, StringFormat={}{0:F1} %}" FontFamily="{StaticResource MonoFont}" FontSize="28" Margin="0,10,0,2" />
+                                    <TextBlock Text="{Binding RamCard.DetailText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                    <controls:SparklineChart Height="110" Margin="0,12,0,10" Values="{Binding RamCard.HistoryPoints}" />
+                                    <TextBlock Text="{Binding RamCard.ModelName}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="Meu PC" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                <ItemsControl ItemsSource="{Binding SystemSpecs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource MutedBrush}" Width="200" />
+                                                    <TextBlock Text="{Binding Value}" FontFamily="{StaticResource MonoFont}" FontSize="13" TextWrapping="Wrap" />
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ==================== PÁGINA 2: OTIMIZAR ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="2">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <!-- Sub-abas -->
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,20">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" IsChecked="True" Tag="0" Checked="OnOptimizeTabChecked" Content="Memória RAM" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="1" Checked="OnOptimizeTabChecked" Content="Manutenção Windows" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="2" Checked="OnOptimizeTabChecked" Content="Energia" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Sub-aba 0: Memória RAM -->
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="24">
+                            <Border.Resources>
+                                <Style TargetType="Border" BasedOn="{StaticResource PanelCardStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Resources>
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock Text="{Binding MemorySnapshot.StandbyGb, StringFormat={}{0:F2} GB em standby}" DockPanel.Dock="Right"
+                                               FontFamily="{StaticResource MonoFont}" FontSize="22" Foreground="{StaticResource AccentBrush}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Limpeza de memória em standby" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="Libera páginas em cache reutilizável via API nativa (NtSetSystemInformation) sem fechar aplicativos."
+                                                   TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,20,0,20">
+                                    <TextBlock Text="{Binding MemorySnapshot.UsedGb, StringFormat={}Em uso: {0:F1} GB}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" Margin="0,0,24,0" />
+                                    <TextBlock Text="{Binding MemorySnapshot.StandbyGb, StringFormat={}Standby: {0:F2} GB}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource WarningBrush}" Margin="0,0,24,0" />
+                                    <TextBlock Text="{Binding MemorySnapshot.AvailableGb, StringFormat={}Disponível: {0:F1} GB}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource SuccessBrush}" />
+                                </StackPanel>
+
+                                <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
+                                        Command="{Binding RequestPurgeStandbyRamCommand}"
+                                        Content="Limpar memória standby" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Sub-aba 1: Manutenção Windows -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="1">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Border Style="{StaticResource PanelCardStyle}" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <Border Padding="20">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Limpar" Command="{Binding RequestCleanTempFilesCommand}" />
+                                            <StackPanel>
+                                                <TextBlock Text="Arquivos temporários do sistema" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="{Binding CleanupSummary.FormattedSize, StringFormat={}Detectado: {0} em pastas temporárias seguras.}" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestFlushDnsCommand}" />
+                                            <StackPanel>
+                                                <TextBlock Text="Limpar cache DNS (ipconfig /flushdns)" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Renova o cache de resolução DNS local." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunSfcCommand}" />
+                                            <StackPanel>
+                                                <TextBlock Text="Verificar arquivos do sistema (sfc /scannow)" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Verifica e repara arquivos protegidos do Windows." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunDismCommand}" />
+                                            <StackPanel>
+                                                <TextBlock Text="Reparar imagem do Windows (DISM /RestoreHealth)" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Restaura a integridade da imagem do sistema operacional." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Saída em tempo real -->
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="Saída do comando" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8" />
+                                    <ListBox ItemsSource="{Binding MaintenanceOutputLines}" Height="160"
+                                             Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                             Foreground="{StaticResource InkBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Sub-aba 2: Energia -->
+                        <Border Style="{StaticResource PanelCardStyle}">
+                            <Border.Resources>
+                                <Style TargetType="Border" BasedOn="{StaticResource PanelCardStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="2">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Resources>
+                            <ItemsControl ItemsSource="{Binding PowerPlans}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Ativar"
+                                                        Command="{Binding DataContext.RequestActivatePowerPlanCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}" />
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14.5" />
+                                                        <TextBlock Text=" · ATIVO" Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}"
+                                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Guid}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ==================== PÁGINA 3: CONFIGURAÇÕES & LOGS ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="3">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,20">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Verificar atualizações"
+                                        Command="{Binding CheckUpdatesCommand}" />
+                                <StackPanel>
+                                    <TextBlock FontSize="15" FontWeight="SemiBold">
+                                        <Run Text="{Binding ProductTitle, Mode=OneWay}" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding AppVersionText, Mode=OneWay}" />
+                                    </TextBlock>
+                                    <TextBlock Text="Atualizações verificadas via GitHub Releases. Logs salvos localmente em %LOCALAPPDATA%\PCControlHub."
+                                               Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource PanelCardStyle}">
+                            <StackPanel>
+                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20">
+                                    <TextBlock Text="Histórico auditável de alterações" FontSize="15" FontWeight="SemiBold" />
+                                </Border>
+                                <ItemsControl ItemsSource="{Binding AuditLogs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,14">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Reverter"
+                                                            Visibility="{Binding IsReversible, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.RevertLogEntryCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Action}" FontWeight="Medium" FontSize="13.5" />
+                                                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0">
+                                                            <Run Text="{Binding FormattedTimestamp, Mode=OneWay}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding Category, Mode=OneWay}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding NewValue, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- MODAL DE CONFIRMAÇÃO -->
+        <Grid Grid.ColumnSpan="2"
+              Background="#BF000000"
+              Visibility="{Binding IsModalOpen, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource PanelCardStyle}" Width="500" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,14">
+                        <TextBlock Text="{Binding ModalTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </DockPanel>
+
+                    <Border Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBorderBrush}"
+                            BorderThickness="1" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding ModalRiskLabel}" FontSize="12" Foreground="{StaticResource AccentBrush}" />
+                    </Border>
+
+                    <TextBlock Text="{Binding ModalDescription}" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource MutedBrush}" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancelar" Command="{Binding CloseModalCommand}" Margin="0,0,10,0" />
+                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Confirmar" Command="{Binding ConfirmModalCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

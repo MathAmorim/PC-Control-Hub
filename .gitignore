@@ -6,6 +6,7 @@ obj/
 out/
 publish/
 publish_*/
+installer/
 *.user
 *.suo
 *.userosscache

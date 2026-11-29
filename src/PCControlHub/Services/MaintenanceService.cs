@@ -1,0 +1,182 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using PCControlHub.Models;
+
+namespace PCControlHub.Services;
+
+public sealed partial class MaintenanceService
+{
+    private readonly AuditLoggerService _logger;
+
+    public MaintenanceService(AuditLoggerService logger)
+    {
+        _logger = logger;
+    }
+
+    public async Task<IReadOnlyList<PowerPlanInfo>> GetPowerPlansAsync()
+    {
+        var result = await CaptureProcessOutputAsync("powercfg", "/list");
+        return ParsePowerPlans(result.Output);
+    }
+
+    public static IReadOnlyList<PowerPlanInfo> ParsePowerPlans(string output)
+    {
+        var plans = new List<PowerPlanInfo>();
+        if (string.IsNullOrWhiteSpace(output)) return plans;
+
+        var regex = PowerPlanLineRegex();
+        foreach (Match match in regex.Matches(output))
+        {
+            if (Guid.TryParse(match.Groups[1].Value, out Guid guid))
+            {
+                string name = match.Groups[2].Value.Trim();
+                bool isActive = match.Groups[3].Success;
+                plans.Add(new PowerPlanInfo(guid, name, isActive));
+            }
+        }
+
+        return plans;
+    }
+
+    public async Task<CommandExecutionResult> SetPowerPlanAsync(PowerPlanInfo targetPlan, bool recordAudit = true)
+    {
+        var plans = await GetPowerPlansAsync();
+        var currentActive = plans.FirstOrDefault(p => p.IsActive);
+
+        var res = await CaptureProcessOutputAsync("powercfg", $"/setactive {targetPlan.Guid:D}");
+        if (res.ExitCode != 0)
+        {
+            return new CommandExecutionResult(res.ExitCode, false, $"Falha ao ativar plano \"{targetPlan.Name}\".");
+        }
+
+        if (recordAudit)
+        {
+            _logger.RecordAction(
+                category: "Energia",
+                action: $"Alteração do plano de energia para {targetPlan.Name}",
+                previousValue: currentActive != null ? $"{currentActive.Guid:D}|{currentActive.Name}" : null,
+                newValue: $"{targetPlan.Guid:D}|{targetPlan.Name}",
+                revertType: AuditRevertType.PowerPlan);
+        }
+
+        return new CommandExecutionResult(0, true, $"Plano de energia \"{targetPlan.Name}\" ativado.");
+    }
+
+    public async Task<CommandExecutionResult> RevertActionAsync(AuditLogEntry entry)
+    {
+        if (!entry.IsReversible || entry.IsReverted || string.IsNullOrWhiteSpace(entry.PreviousValue))
+            return new CommandExecutionResult(-1, false, "Esta ação não pode ser revertida.");
+
+        if (entry.RevertType == AuditRevertType.PowerPlan)
+        {
+            string[] parts = entry.PreviousValue.Split('|', 2);
+            if (Guid.TryParse(parts[0], out Guid prevGuid))
+            {
+                string prevName = parts.Length > 1 ? parts[1] : prevGuid.ToString("D");
+                var res = await SetPowerPlanAsync(new PowerPlanInfo(prevGuid, prevName, false), recordAudit: false);
+                if (res.Success)
+                {
+                    _logger.MarkReverted(entry.Id);
+                    return new CommandExecutionResult(0, true, $"Plano de energia restaurado para \"{prevName}\".");
+                }
+
+                return res;
+            }
+        }
+
+        return new CommandExecutionResult(-1, false, "Tipo de reversão não suportado.");
+    }
+
+    public async Task<CommandExecutionResult> RunMaintenanceCommandAsync(
+        string fileName,
+        string arguments,
+        string actionTitle,
+        Action<string> onOutputLine,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            using var process = new Process { StartInfo = psi };
+            process.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    onOutputLine(e.Data);
+            };
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                    onOutputLine($"[ERR] {e.Data}");
+            };
+
+            if (!process.Start())
+                return new CommandExecutionResult(-1, false, $"Não foi possível iniciar {fileName}.");
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            await process.WaitForExitAsync(cancellationToken);
+
+            bool success = process.ExitCode == 0;
+            _logger.RecordAction(
+                "Manutenção",
+                actionTitle,
+                newValue: success ? "Concluído com êxito" : $"Código de saída {process.ExitCode}");
+
+            return new CommandExecutionResult(
+                process.ExitCode,
+                success,
+                success ? $"{actionTitle} concluído." : $"{actionTitle} finalizado com código {process.ExitCode}.");
+        }
+        catch (OperationCanceledException)
+        {
+            return new CommandExecutionResult(-1, false, $"{actionTitle} cancelado.");
+        }
+        catch (Exception ex)
+        {
+            return new CommandExecutionResult(-1, false, $"Erro ao executar {actionTitle}: {ex.Message}");
+        }
+    }
+
+    private static async Task<(int ExitCode, string Output)> CaptureProcessOutputAsync(string fileName, string arguments)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            using var process = Process.Start(psi);
+            if (process == null) return (-1, string.Empty);
+
+            string output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            return (process.ExitCode, output);
+        }
+        catch
+        {
+            return (-1, string.Empty);
+        }
+    }
+
+    [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\s*\(([^)]+)\)\s*(\*)?", RegexOptions.Compiled)]
+    private static partial Regex PowerPlanLineRegex();
+}

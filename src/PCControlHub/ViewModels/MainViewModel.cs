@@ -28,9 +28,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly PackageCatalogService _packageCatalogService;
     private readonly MouseTestService _mouseTestService;
     private readonly NetworkDiagnosticsService _networkService;
+    private readonly FrameMonitorService _frameMonitorService;
+    private readonly SpeedTestService _speedTestService;
+    private readonly ScheduledMaintenanceService _scheduledService;
+    private OverlayWindow? _overlayWindow;
     private readonly DispatcherTimer _sensorTimer;
     private readonly DispatcherTimer _gameTimer;
     private CancellationTokenSource? _pingCts;
+    private CancellationTokenSource? _speedCts;
 
     private Func<Task>? _pendingModalAction;
     private bool _pawnIODismissed;
@@ -110,6 +115,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _netPingSummary = "Pronto para testar";
     [ObservableProperty] private bool _includeBetaUpdates;
 
+    // Fase 3: Overlay, SpeedTest, Revisão Semanal
+    [ObservableProperty] private bool _isOverlayEnabled;
+    [ObservableProperty] private int _overlayCornerIndex = 0;
+    [ObservableProperty] private bool _overlayShowFps = true;
+    [ObservableProperty] private bool _overlayShowFrametime = true;
+    [ObservableProperty] private bool _overlayShowCpu = true;
+    [ObservableProperty] private bool _overlayShowGpu = true;
+    [ObservableProperty] private bool _overlayShowRam;
+    [ObservableProperty] private bool _isSpeedTestRunning;
+    [ObservableProperty] private string _speedTestSummary = "Pronto para medir Download e Upload";
+    [ObservableProperty] private bool _isWeeklyReviewEnabled;
+
     public double ScoreStrokeDashOffset => 383.27 * (1.0 - Math.Clamp(HealthScore, 0, 100) / 100.0);
 
     public MainViewModel()
@@ -133,6 +150,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _packageCatalogService = new PackageCatalogService(_auditLogger);
         _mouseTestService = new MouseTestService();
         _networkService = new NetworkDiagnosticsService();
+        _frameMonitorService = new FrameMonitorService();
+        _speedTestService = new SpeedTestService();
+        _scheduledService = new ScheduledMaintenanceService(_auditLogger);
 
         _auditLogger.LogsChanged += () => App.Current?.Dispatcher.Invoke(ReloadAuditLogs);
 
@@ -159,6 +179,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         await RefreshSystemSnapshotAsync();
         await RefreshPhase2DataAsync();
+        IsWeeklyReviewEnabled = await _scheduledService.IsWeeklyReviewEnabledAsync();
     }
 
     partial void OnSelectedPageIndexChanged(int value)
@@ -195,6 +216,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ShowPawnIOBanner = true;
         else if (!_sensorService.NeedsPawnIODriver)
             ShowPawnIOBanner = false;
+
+        if (IsOverlayEnabled && _overlayWindow != null)
+            RefreshOverlayWindow();
     }
 
     private async Task EvaluateGamesTickAsync()
@@ -794,11 +818,147 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SystemTweaks.Add(t);
     }
 
+    [RelayCommand]
+    private void ToggleOverlay()
+    {
+        IsOverlayEnabled = !IsOverlayEnabled;
+        if (IsOverlayEnabled)
+        {
+            _frameMonitorService.Start();
+            _overlayWindow ??= new OverlayWindow();
+            RefreshOverlayWindow();
+            _overlayWindow.Show();
+            ShowNotice("Overlay ativado (pressione Alt + O para mostrar/ocultar).");
+        }
+        else
+        {
+            _overlayWindow?.Hide();
+            _frameMonitorService.Stop();
+        }
+    }
+
+    private void RefreshOverlayWindow()
+    {
+        if (_overlayWindow == null) return;
+
+        var rows = new List<(string Label, string Value, bool Highlight)>();
+        var frameStats = _frameMonitorService.GetForegroundStats();
+
+        if (OverlayShowFps)
+        {
+            rows.Add(("FPS", frameStats != null ? $"{frameStats.Fps:F0}" : "—", true));
+            rows.Add(("1% LOW", frameStats != null ? $"{frameStats.Low1Fps:F0}" : "—", false));
+        }
+        if (OverlayShowFrametime)
+            rows.Add(("FRAME", frameStats != null ? $"{frameStats.FrameTimeMs:F1} ms" : "—", false));
+        if (OverlayShowCpu)
+            rows.Add(("CPU", $"{CpuCard.PrimaryValue:F0}% · {CpuCard.FormattedTemperature}", false));
+        if (OverlayShowGpu)
+            rows.Add(("GPU", $"{GpuCard.PrimaryValue:F0}% · {GpuCard.FormattedTemperature}", false));
+        if (OverlayShowRam)
+            rows.Add(("RAM", $"{MemorySnapshot.UsedGb:F1} GB", false));
+
+        if (rows.Count == 0)
+            rows.Add(("OVERLAY", "Sem métricas", false));
+
+        var corner = OverlayCornerIndex switch
+        {
+            1 => OverlayCorner.TopRight,
+            2 => OverlayCorner.BottomLeft,
+            3 => OverlayCorner.BottomRight,
+            _ => OverlayCorner.TopLeft
+        };
+        _overlayWindow.UpdateMetrics(rows, corner);
+    }
+
+    [RelayCommand]
+    private async Task RunSpeedTestAsync()
+    {
+        if (IsSpeedTestRunning)
+        {
+            _speedCts?.Cancel();
+            return;
+        }
+
+        _speedCts = new CancellationTokenSource();
+        IsSpeedTestRunning = true;
+        try
+        {
+            var res = await _speedTestService.RunAsync(
+                msg => App.Current?.Dispatcher.Invoke(() => SpeedTestSummary = msg),
+                _speedCts.Token);
+            SpeedTestSummary = res.Summary;
+        }
+        catch (OperationCanceledException)
+        {
+            SpeedTestSummary = "Teste de velocidade cancelado.";
+        }
+        finally
+        {
+            IsSpeedTestRunning = false;
+            _speedCts.Dispose();
+            _speedCts = null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ToggleWeeklyReviewAsync()
+    {
+        bool target = !IsWeeklyReviewEnabled;
+        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(target);
+        if (res.Success)
+            IsWeeklyReviewEnabled = target;
+        ShowNotice(res.Summary);
+    }
+
+    [RelayCommand]
+    private void ExportProfiles()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Exportar configurações e perfis",
+            Filter = "JSON (*.json)|*.json",
+            FileName = $"pc-control-hub-backup-{DateTime.Now:yyyyMMdd}.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        ProfileExportService.ExportToFile(dlg.FileName, _settings, GameProfiles);
+        ShowNotice($"Configurações exportadas para {dlg.FileName}.");
+    }
+
+    [RelayCommand]
+    private void ImportProfiles()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Importar configurações e perfis",
+            Filter = "JSON (*.json)|*.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var bundle = ProfileExportService.ImportFromFile(dlg.FileName);
+        if (bundle == null)
+        {
+            ShowNotice("Arquivo JSON inválido ou incompatível.");
+            return;
+        }
+
+        IncludeBetaUpdates = bundle.Settings.IncludeBetaUpdates;
+        GameProfiles.Clear();
+        foreach (var p in bundle.GameProfiles)
+            GameProfiles.Add(p);
+        _gameProfileService.SaveProfiles(GameProfiles);
+        ShowNotice($"Importados {GameProfiles.Count} perfil(is) de jogos e preferências.");
+    }
+
     public void Dispose()
     {
         _pingCts?.Cancel();
+        _speedCts?.Cancel();
         _sensorTimer.Stop();
         _gameTimer.Stop();
+        _overlayWindow?.Close();
+        _frameMonitorService.Dispose();
         _sensorService.Dispose();
     }
 }

@@ -1,0 +1,174 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Diagnostics.Tracing;
+using Microsoft.Diagnostics.Tracing.Session;
+
+namespace PCControlHub.Services;
+
+public sealed record FrameMetricsSnapshot(int ProcessId, double Fps, double FrameTimeMs, double Low1Fps);
+
+/// <summary>
+/// Monitora FPS, frametime e 1% low via eventos ETW (DXGI / D3D9) sem injeção de DLL.
+/// </summary>
+public sealed class FrameMonitorService : IDisposable
+{
+    private const string SessionName = "PCControlHub-Frames";
+    private static readonly Guid DxgiProvider = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9");
+    private static readonly Guid D3D9Provider = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+    private const int DxgiPresentStart = 42;
+    private const int D3D9PresentStart = 1;
+    private const double HistoryMs = 5_000;
+
+    private TraceEventSession? _session;
+    private Thread? _thread;
+    private readonly object _lock = new();
+    private readonly Dictionary<int, Queue<double>> _presents = new();
+    private readonly Dictionary<int, long> _lastSeen = new();
+
+    public bool IsRunning => _thread?.IsAlive == true;
+    public string? LastError { get; private set; }
+
+    public void Start()
+    {
+        if (IsRunning) return;
+
+        try
+        {
+            _session = new TraceEventSession(SessionName, TraceEventSessionOptions.Create) { StopOnDispose = true };
+            _session.EnableProvider(DxgiProvider, TraceEventLevel.Informational, ulong.MaxValue, null);
+            _session.EnableProvider(D3D9Provider, TraceEventLevel.Informational, ulong.MaxValue, null);
+            _session.Source.AllEvents += OnEvent;
+
+            _thread = new Thread(() =>
+            {
+                try { _session.Source.Process(); }
+                catch (Exception ex) { LastError = ex.Message; }
+            })
+            {
+                IsBackground = true,
+                Name = "PCControlHub-ETW"
+            };
+            _thread.Start();
+            LastError = null;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            _session?.Dispose();
+            _session = null;
+        }
+    }
+
+    public void Stop()
+    {
+        try
+        {
+            _session?.Dispose();
+        }
+        catch { }
+        _session = null;
+        _thread = null;
+    }
+
+    public FrameMetricsSnapshot? GetForegroundStats()
+    {
+        int pid = GetForegroundProcessId();
+        if (pid <= 0 || pid == Environment.ProcessId)
+            return null;
+
+        double[] ts;
+        lock (_lock)
+        {
+            if (!_presents.TryGetValue(pid, out var q) || q.Count < 3)
+                return null;
+            if (!_lastSeen.TryGetValue(pid, out long seen) || Stopwatch.GetElapsedTime(seen).TotalSeconds > 2.0)
+                return null;
+            ts = q.ToArray();
+        }
+
+        return ComputeFrameStats(pid, ts);
+    }
+
+    public static FrameMetricsSnapshot? ComputeFrameStats(int processId, IReadOnlyList<double> timestampsMs)
+    {
+        if (timestampsMs.Count < 3) return null;
+
+        double last = timestampsMs[^1];
+        int first = 0;
+        for (int i = 0; i < timestampsMs.Count; i++)
+        {
+            if (timestampsMs[i] >= last - 1000.0)
+            {
+                first = i;
+                break;
+            }
+        }
+
+        double spanMs = last - timestampsMs[first];
+        int frameCount = timestampsMs.Count - 1 - first;
+        if (spanMs <= 0 || frameCount <= 0) return null;
+
+        double fps = frameCount / (spanMs / 1000.0);
+        double avgFrameTime = spanMs / frameCount;
+
+        var deltas = new List<double>(timestampsMs.Count - 1);
+        for (int i = 1; i < timestampsMs.Count; i++)
+        {
+            double d = timestampsMs[i] - timestampsMs[i - 1];
+            if (d > 0) deltas.Add(d);
+        }
+
+        double low1Fps = fps;
+        if (deltas.Count > 0)
+        {
+            deltas.Sort();
+            int idx99 = Math.Clamp((int)Math.Floor(deltas.Count * 0.99), 0, deltas.Count - 1);
+            double p99FrameMs = deltas[idx99];
+            if (p99FrameMs > 0)
+                low1Fps = 1000.0 / p99FrameMs;
+        }
+
+        return new FrameMetricsSnapshot(
+            processId,
+            Math.Round(fps, 0),
+            Math.Round(avgFrameTime, 1),
+            Math.Round(low1Fps, 0));
+    }
+
+    private void OnEvent(TraceEvent e)
+    {
+        int id = (int)e.ID;
+        bool isPresent = (e.ProviderGuid == DxgiProvider && id == DxgiPresentStart)
+                         || (e.ProviderGuid == D3D9Provider && id == D3D9PresentStart);
+        if (!isPresent) return;
+
+        double t = e.TimeStampRelativeMSec;
+        lock (_lock)
+        {
+            if (!_presents.TryGetValue(e.ProcessID, out var q))
+                _presents[e.ProcessID] = q = new Queue<double>();
+
+            q.Enqueue(t);
+            while (q.Count > 0 && q.Peek() < t - HistoryMs)
+                q.Dequeue();
+
+            _lastSeen[e.ProcessID] = Stopwatch.GetTimestamp();
+        }
+    }
+
+    private static int GetForegroundProcessId()
+    {
+        IntPtr hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return 0;
+        _ = GetWindowThreadProcessId(hwnd, out uint pid);
+        return (int)pid;
+    }
+
+    public void Dispose() => Stop();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+}

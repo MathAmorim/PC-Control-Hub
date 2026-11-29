@@ -903,6 +903,60 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+
+                        <!-- Overlay de Jogo & Teste de Velocidade -->
+                        <Grid Margin="0,18,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Ligar / Desligar Overlay" Command="{Binding ToggleOverlayCommand}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Overlay de Jogo (ETW · Alt + O)" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Compatível com anti-cheats (sem injeção de DLL, modo Borderless)." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <WrapPanel Margin="0,6,0,12">
+                                        <CheckBox Content="FPS / 1% Low" IsChecked="{Binding OverlayShowFps}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
+                                        <CheckBox Content="Frametime" IsChecked="{Binding OverlayShowFrametime}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
+                                        <CheckBox Content="CPU" IsChecked="{Binding OverlayShowCpu}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
+                                        <CheckBox Content="GPU" IsChecked="{Binding OverlayShowGpu}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
+                                        <CheckBox Content="RAM" IsChecked="{Binding OverlayShowRam}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
+                                    </WrapPanel>
+
+                                    <DockPanel>
+                                        <TextBlock Text="Posição na tela:" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <ComboBox SelectedIndex="{Binding OverlayCornerIndex}" Width="190" HorizontalAlignment="Left">
+                                            <ComboBoxItem Content="Superior Esquerdo" />
+                                            <ComboBoxItem Content="Superior Direito" />
+                                            <ComboBoxItem Content="Inferior Esquerdo" />
+                                            <ComboBoxItem Content="Inferior Direito" />
+                                        </ComboBox>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Medir velocidade" Command="{Binding RunSpeedTestCommand}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Teste de Velocidade (Mbps)" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Download, Upload e Latência base." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <TextBlock Text="{Binding SpeedTestSummary}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </StackPanel>
 
                     <!-- ==================== PÁGINA 5: CONFIGURAÇÕES & LOGS ==================== -->
@@ -935,7 +989,21 @@
                                 </DockPanel>
                                 <CheckBox Content="Incluir versões Beta (pré-lançamentos) ao verificar atualizações"
                                           IsChecked="{Binding IncludeBetaUpdates}"
-                                          Foreground="{StaticResource InkBrush}" Margin="0,14,0,0" />
+                                          Foreground="{StaticResource InkBrush}" Margin="0,14,0,14" />
+
+                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Alternar Revisão Semanal" Command="{Binding ToggleWeeklyReviewCommand}" Margin="0,0,8,0" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exportar JSON" Command="{Binding ExportProfilesCommand}" Margin="0,0,8,0" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Importar JSON" Command="{Binding ImportProfilesCommand}" />
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Automação &amp; Backup de Perfis" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding IsWeeklyReviewEnabled, StringFormat={}Revisão Semanal (Domingos 10:00): {0}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 

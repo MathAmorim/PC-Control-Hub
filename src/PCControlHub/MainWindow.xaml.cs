@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using PCControlHub.Services;
 using PCControlHub.ViewModels;
 
 namespace PCControlHub;
@@ -8,6 +9,7 @@ namespace PCControlHub;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly GlobalHotkeyService _hotkeyService = new();
 
     public MainWindow()
     {
@@ -15,8 +17,17 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
 
+        SourceInitialized += (_, _) =>
+        {
+            _hotkeyService.HotkeyPressed += () => _viewModel.ToggleOverlayCommand.Execute(null);
+            _hotkeyService.Register(this);
+        };
         Loaded += async (_, _) => await _viewModel.InitializeAsync();
-        Closed += (_, _) => _viewModel.Dispose();
+        Closed += (_, _) =>
+        {
+            _hotkeyService.Dispose();
+            _viewModel.Dispose();
+        };
     }
 
     private void OnNavChecked(object sender, RoutedEventArgs e)

@@ -84,7 +84,42 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("0.2.0-beta.2", AppInfo.Version);
+        Assert.Equal("0.3.0-beta.1", AppInfo.Version);
+    }
+
+    [Fact]
+    public void FrameMonitorService_ComputesFpsFrametimeAndLow1()
+    {
+        var timestamps = new double[] { 0, 16.6, 33.3, 50.0, 66.6, 100.0, 116.6, 133.3 };
+        var stats = FrameMonitorService.ComputeFrameStats(1234, timestamps);
+
+        Assert.NotNull(stats);
+        Assert.True(stats!.Fps > 40);
+        Assert.True(stats.FrameTimeMs > 0);
+        Assert.True(stats.Low1Fps <= stats.Fps);
+    }
+
+    [Fact]
+    public void SpeedTestService_CalculatesMbpsCorrectly()
+    {
+        // 12.5 MB em 1 segundo = 100 Mbps
+        double mbps = SpeedTestService.CalculateMbps(12_500_000, 1.0);
+        Assert.Equal(100.0, mbps);
+    }
+
+    [Fact]
+    public void ProfileExportService_RoundTripsBundleJson()
+    {
+        var settings = new AppSettingsData { IncludeBetaUpdates = true };
+        var profiles = new[] { new GameProfile { Name = "Valorant", ExecutableName = "VALORANT.exe" } };
+
+        string json = ProfileExportService.SerializeBundle(settings, profiles);
+        var restored = ProfileExportService.DeserializeBundle(json);
+
+        Assert.NotNull(restored);
+        Assert.True(restored!.Settings.IncludeBetaUpdates);
+        Assert.Single(restored.GameProfiles);
+        Assert.Equal("Valorant", restored.GameProfiles[0].Name);
     }
 
     [Fact]

@@ -1,0 +1,69 @@
+docs/
+
+# .NET / Visual Studio / Rider
+bin/
+obj/
+out/
+publish/
+publish_*/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Build results & Packages
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+*.nupkg
+*.snupkg
+*.appx
+*.msix
+*.exe
+*.dll
+*.pdb
+
+# NuGet
+packages/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test results & Coverage
+TestResults/
+[Cc]overage*/
+*.coverage
+*.coveragexml
+
+# Node / Protótipos Figma (caso haja preview local)
+node_modules/
+dist/
+
+# Logs e arquivos locais de runtime
+*.log
+settings.local.json
+
+# Sistema Operacional
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using PCControlHub.ViewModels;
 
 namespace PCControlHub;
@@ -31,4 +32,8 @@ public partial class MainWindow : Window
         if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int index))
             _viewModel.SelectedOptimizeTabIndex = index;
     }
+
+    private void OnMouseTestAreaMove(object sender, MouseEventArgs e) => _viewModel.OnTestMouseMove();
+
+    private void OnMouseTestAreaDown(object sender, MouseButtonEventArgs e) => _viewModel.OnTestMouseClick();
 }

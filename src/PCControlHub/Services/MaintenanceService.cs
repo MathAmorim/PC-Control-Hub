@@ -84,6 +84,23 @@ public sealed partial class MaintenanceService
                 return res;
             }
         }
+        else if (entry.RevertType == AuditRevertType.RegistryValue)
+        {
+            var res = DebloatAndTweakService.RevertRegistryValue(entry.PreviousValue);
+            if (res.Success)
+                _logger.MarkReverted(entry.Id);
+            return res;
+        }
+        else if (entry.RevertType == AuditRevertType.StartupEntry)
+        {
+            string[] parts = entry.PreviousValue.Split('|', 3);
+            string name = parts.Length >= 2 ? parts[1] : entry.PreviousValue;
+            var startup = new StartupManagerService(_logger);
+            var res = startup.RestoreStartupEntry(name, recordAudit: false);
+            if (res.Success)
+                _logger.MarkReverted(entry.Id);
+            return res;
+        }
 
         return new CommandExecutionResult(-1, false, "Tipo de reversão não suportado.");
     }

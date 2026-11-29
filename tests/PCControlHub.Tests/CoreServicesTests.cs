@@ -84,6 +84,44 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("0.1.0-beta.2", AppInfo.Version);
+        Assert.Equal("0.2.0-beta.1", AppInfo.Version);
+    }
+
+    [Fact]
+    public void GameProfileService_BuildsAndExtractsAffinityMaskDynamically()
+    {
+        long mask = GameProfileService.BuildAffinityMask(new[] { 1, 2, 3, 99 }, totalLogicalCores: 8);
+        var extracted = GameProfileService.ExtractSelectedCores(mask, totalLogicalCores: 8);
+
+        Assert.Equal(0b0000_1110, mask);
+        Assert.Equal(new[] { 1, 2, 3 }, extracted);
+    }
+
+    [Fact]
+    public void NetworkDiagnosticsService_ComputesPingJitterAndPacketLoss()
+    {
+        var stats = NetworkDiagnosticsService.ComputeStats(new long?[] { 10, 14, null, 12 });
+
+        Assert.Equal(4, stats.SentCount);
+        Assert.Equal(3, stats.ReceivedCount);
+        Assert.Equal(12.0, stats.AveragePingMs);
+        Assert.Equal(3.0, stats.JitterMs);
+        Assert.Equal(25.0, stats.PacketLossPercent);
+    }
+
+    [Fact]
+    public void PackageCatalogService_ParsesInstalledWingetIds()
+    {
+        const string sample = """
+            Nome               Id                         Versão   Origem
+            ---------------------------------------------------------------
+            Google Chrome      Google.Chrome              131.0    winget
+            Discord            Discord.Discord            1.0.9    winget
+            """;
+
+        var ids = PackageCatalogService.ParseWingetInstalledIds(sample);
+
+        Assert.Contains("Google.Chrome", ids);
+        Assert.Contains("Discord.Discord", ids);
     }
 }

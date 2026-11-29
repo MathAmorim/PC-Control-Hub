@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:PCControlHub.Controls"
         Title="PC Control Hub"
-        Width="1280" Height="820"
+        Width="1280" Height="840"
         MinWidth="980" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BaseBgBrush}"
@@ -26,7 +26,6 @@
                 BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="0,0,1,0">
             <DockPanel LastChildFill="True">
-                <!-- Logo / Brand -->
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,26,22,18">
                     <Border Width="36" Height="36" CornerRadius="8"
                             Background="{StaticResource AccentSoftBrush}"
@@ -46,7 +45,6 @@
                 <TextBlock DockPanel.Dock="Top" Text="WORKSPACE" Margin="22,8,22,10"
                            FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
 
-                <!-- Footer da Sidebar com Versão Dinâmica -->
                 <Border DockPanel.Dock="Bottom" Margin="14,12,14,18" Padding="14"
                         Style="{StaticResource PanelCardStyle}">
                     <StackPanel>
@@ -65,7 +63,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Menu Lateral -->
                 <StackPanel Margin="12,0">
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" IsChecked="True" Tag="0" Checked="OnNavChecked">
                         <TextBlock Text="Painel" />
@@ -77,6 +74,12 @@
                         <TextBlock Text="Otimizar" />
                     </RadioButton>
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="3" Checked="OnNavChecked">
+                        <TextBlock Text="Instalar Apps" />
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="4" Checked="OnNavChecked">
+                        <TextBlock Text="Ferramentas &amp; Testes" />
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="5" Checked="OnNavChecked">
                         <TextBlock Text="Configurações &amp; Logs" />
                     </RadioButton>
                 </StackPanel>
@@ -90,7 +93,6 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- HEADER -->
             <Border Grid.Row="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="28,0">
                 <DockPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -110,11 +112,9 @@
                 </DockPanel>
             </Border>
 
-            <!-- CONTEÚDO SCROLLÁVEL -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,24">
                 <StackPanel MaxWidth="1120">
 
-                    <!-- Cabeçalho da Página -->
                     <DockPanel Margin="0,0,0,20">
                         <StackPanel>
                             <TextBlock Text="{Binding CurrentPageTitle}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
@@ -122,7 +122,6 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <!-- Banner de Notificação -->
                     <Border Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}"
                             Background="{StaticResource AccentSoftBrush}"
                             BorderBrush="{StaticResource AccentBorderBrush}"
@@ -136,7 +135,7 @@
                         </DockPanel>
                     </Border>
 
-                    <!-- Banner Sob Demanda: PawnIO (Oculto por padrão; aparece só quando sensores protegidos exigem o driver) -->
+                    <!-- Banner Sob Demanda: PawnIO -->
                     <Border Visibility="{Binding ShowPawnIOBanner, Converter={StaticResource BoolToVis}}"
                             Style="{StaticResource PanelCardStyle}"
                             BorderBrush="{StaticResource WarningBorderBrush}"
@@ -170,7 +169,6 @@
                             </Style>
                         </StackPanel.Style>
 
-                        <!-- Hero Score + Check-up -->
                         <Border Style="{StaticResource PanelCardStyle}" Margin="0,0,0,22">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -178,7 +176,6 @@
                                     <ColumnDefinition Width="1.15*" />
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Score Circular -->
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="24">
                                     <Grid Width="136" Height="136" Margin="0,0,22,0">
                                         <Ellipse Stroke="{StaticResource LineBrush}" StrokeThickness="6" />
@@ -210,7 +207,6 @@
                                     </StackPanel>
                                 </StackPanel>
 
-                                <!-- Ação Principal Check-up -->
                                 <Border Grid.Column="1" Background="{StaticResource RaisedBgBrush}"
                                         BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0"
                                         CornerRadius="0,8,8,0" Padding="26">
@@ -227,7 +223,6 @@
                             </Grid>
                         </Border>
 
-                        <!-- Telemetria em Tempo Real (3 cards) -->
                         <TextBlock Text="Telemetria em tempo real" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
                         <Grid Margin="0,0,0,22">
                             <Grid.ColumnDefinitions>
@@ -238,7 +233,6 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Card CPU -->
                             <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}">
                                 <StackPanel>
                                     <DockPanel Margin="18,16,18,0">
@@ -261,7 +255,6 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Card GPU -->
                             <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}">
                                 <StackPanel>
                                     <DockPanel Margin="18,16,18,0">
@@ -284,7 +277,6 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Card RAM -->
                             <Border Grid.Column="4" Style="{StaticResource PanelCardStyle}">
                                 <StackPanel>
                                     <DockPanel Margin="18,16,18,0">
@@ -308,7 +300,6 @@
                             </Border>
                         </Grid>
 
-                        <!-- Recomendações + Plano de Energia -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.5*" />
@@ -318,7 +309,7 @@
 
                             <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}">
                                 <StackPanel>
-                                    <DockPanel Margin="18,14" >
+                                    <DockPanel Margin="18,14">
                                         <TextBlock Text="Recomendações do sistema" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding Recommendations.Count, StringFormat={}{0} item(ns)}" HorizontalAlignment="Right"
                                                    FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
@@ -450,12 +441,13 @@
                             </Style>
                         </StackPanel.Style>
 
-                        <!-- Sub-abas -->
                         <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,20">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" IsChecked="True" Tag="0" Checked="OnOptimizeTabChecked" Content="Memória RAM" />
-                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="1" Checked="OnOptimizeTabChecked" Content="Manutenção Windows" />
-                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="2" Checked="OnOptimizeTabChecked" Content="Energia" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="1" Checked="OnOptimizeTabChecked" Content="Perfis de Jogos" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="2" Checked="OnOptimizeTabChecked" Content="Manutenção Windows" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="3" Checked="OnOptimizeTabChecked" Content="Debloat &amp; Inicialização" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="OptTabs" Tag="4" Checked="OnOptimizeTabChecked" Content="Energia" />
                             </StackPanel>
                         </Border>
 
@@ -494,13 +486,104 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Sub-aba 1: Manutenção Windows -->
+                        <!-- Sub-aba 1: Perfis de Jogos -->
                         <StackPanel>
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="1">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <TextBlock Text="Novo perfil automático de jogo" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="180" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Nome do jogo" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding NewGameName, UpdateSourceTrigger=PropertyChanged}" Padding="10,8"
+                                                     Background="{StaticResource BaseBgBrush}" Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Executável (ex: cs2.exe)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding NewGameExecutable, UpdateSourceTrigger=PropertyChanged}" Padding="10,8"
+                                                     Background="{StaticResource BaseBgBrush}" Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="Prioridade CPU" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <ComboBox SelectedIndex="{Binding NewGamePriorityIndex}" Padding="10,8">
+                                                <ComboBoxItem Content="Normal" />
+                                                <ComboBoxItem Content="Acima do Normal" />
+                                                <ComboBoxItem Content="Alta" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="Núcleos lógicos permitidos (detectados dinamicamente)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding CoreToggles}" Margin="0,0,0,14">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" FontFamily="{StaticResource MonoFont}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Salvar perfil" Command="{Binding AddGameProfileCommand}" />
+                                        <CheckBox Content="Limpar memória standby ao iniciar o jogo" IsChecked="{Binding NewGamePurgeStandby}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource PanelCardStyle}">
+                                <ItemsControl ItemsSource="{Binding GameProfiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,14">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Remover"
+                                                            Command="{Binding DataContext.RemoveGameProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" />
+                                                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0">
+                                                            <Run Text="{Binding ExecutableName, Mode=OneWay}" />
+                                                            <Run Text=" · Prioridade: " />
+                                                            <Run Text="{Binding PriorityDisplay, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Sub-aba 2: Manutenção Windows -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="2">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -548,7 +631,6 @@
                                 </StackPanel>
                             </Border>
 
-                            <!-- Saída em tempo real -->
                             <Border Style="{StaticResource PanelCardStyle}" Padding="16">
                                 <StackPanel>
                                     <TextBlock Text="Saída do comando" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8" />
@@ -559,13 +641,97 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- Sub-aba 2: Energia -->
+                        <!-- Sub-aba 3: Debloat & Inicialização -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="3">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <TextBlock Text="Ajustes de Privacidade, IA e Gaming (Reversíveis)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <Border Style="{StaticResource PanelCardStyle}" Margin="0,0,0,20">
+                                <ItemsControl ItemsSource="{Binding SystemTweaks}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,14">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Aplicar"
+                                                            Command="{Binding DataContext.RequestApplyTweakCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding RiskLabel, StringFormat={}Risco {0}}"
+                                                               FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                                                    <StackPanel>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" />
+                                                            <TextBlock Text=" · ATIVO" Visibility="{Binding IsApplied, Converter={StaticResource BoolToVis}}"
+                                                                       FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Description}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+
+                            <TextBlock Text="Inicialização Limpa" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <Border Style="{StaticResource PanelCardStyle}" Margin="0,0,0,20">
+                                <ItemsControl ItemsSource="{Binding StartupEntries}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,12">
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Alternar"
+                                                            Command="{Binding DataContext.RequestToggleStartupCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+                                                    <StackPanel>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding Location}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Command}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+
+                            <DockPanel Margin="0,0,0,10">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Remover selecionados" Command="{Binding RequestRemoveSelectedBloatwareCommand}" />
+                                <TextBlock Text="Aplicativos de consumo pré-instalados (Xbox preservado)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="14">
+                                <ItemsControl ItemsSource="{Binding BloatwareApps}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsSelected}" Foreground="{StaticResource InkBrush}" Margin="8" Width="240" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Sub-aba 4: Energia -->
                         <Border>
                             <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource PanelCardStyle}">
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="2">
+                                        <DataTrigger Binding="{Binding SelectedOptimizeTabIndex}" Value="4">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -595,13 +761,157 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- ==================== PÁGINA 3: CONFIGURAÇÕES & LOGS ==================== -->
+                    <!-- ==================== PÁGINA 3: INSTALAR APPS (WINGET) ==================== -->
                     <StackPanel>
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding SelectedPageIndex}" Value="3">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,16">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Instalar selecionados"
+                                        Command="{Binding RequestInstallSelectedPackagesCommand}" />
+                                <StackPanel>
+                                    <TextBlock Text="Instalação silenciosa em lote via winget" FontSize="15.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding WingetProgressText, TargetNullValue='Selecione os aplicativos desejados abaixo.'}"
+                                               Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <TextBox Text="{Binding PackageSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                 Padding="12,10" Margin="0,0,0,16"
+                                 Background="{StaticResource PanelBgBrush}" Foreground="{StaticResource InkBrush}"
+                                 BorderBrush="{StaticResource LineBrush}" />
+
+                        <ItemsControl ItemsSource="{Binding FilteredPackages}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PanelCardStyle}" Width="350" Padding="16" Margin="0,0,14,14">
+                                        <DockPanel>
+                                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                                            <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource RaisedBgBrush}"
+                                                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Monogram}" FontFamily="{StaticResource MonoFont}" FontSize="16"
+                                                           Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0">
+                                                    <Run Text="{Binding Category, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding StatusText, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- ==================== PÁGINA 4: FERRAMENTAS & TESTES ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="4">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <!-- Teste de Monitor -->
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Iniciar / Parar teste"
+                                            Command="{Binding ToggleMonitorTestCommand}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Teste de Monitor (Taxa de atualização &amp; Ghosting)" FontSize="15.5" FontWeight="SemiBold" />
+                                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0">
+                                            <Run Text="Medido: " />
+                                            <Run Text="{Binding MeasuredHz, ElementName=MonitorCanvas, StringFormat={}{0:F1} Hz}" />
+                                            <Run Text=" · Frame time: " />
+                                            <Run Text="{Binding FrameTimeMs, ElementName=MonitorCanvas, StringFormat={}{0:F2} ms}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <controls:MonitorTestCanvas x:Name="MonitorCanvas" Height="125" IsRunning="{Binding IsMonitorTestRunning}" />
+                                <TextBlock Text="Faixa superior: taxa nativa VSync · Faixa inferior: cadência de 60 Hz para comparação de ghosting."
+                                           FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Teste de Mouse & Rede -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,12">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Zerar" Command="{Binding ResetMouseTestCommand}" />
+                                        <TextBlock Text="Teste de Mouse (Polling Rate &amp; Cliques)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                            CornerRadius="6" Height="120" Margin="0,0,0,12"
+                                            MouseMove="OnMouseTestAreaMove" MouseDown="OnMouseTestAreaDown">
+                                        <TextBlock Text="Mova o mouse e clique aqui dentro para medir Hz e double-click"
+                                                   Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="16" />
+                                    </Border>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding MouseCurrentHz, StringFormat={}Atual: {0} Hz}" FontFamily="{StaticResource MonoFont}" Margin="0,0,16,0" />
+                                        <TextBlock Text="{Binding MousePeakHz, StringFormat={}Pico: {0} Hz}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource AccentBrush}" Margin="0,0,16,0" />
+                                        <TextBlock Text="{Binding MouseTotalClicks, StringFormat={}Cliques: {0}}" FontFamily="{StaticResource MonoFont}" Margin="0,0,16,0" />
+                                        <TextBlock Text="{Binding MouseDoubleClickFaults, StringFormat={}Double-click: {0}}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource WarningBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <StackPanel>
+                                    <TextBlock Text="Teste de Rede (Ping, Jitter &amp; Perda de Pacotes)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                    <DockPanel Margin="0,0,0,14">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Iniciar / Parar" Command="{Binding RunPingTestCommand}" Margin="10,0,0,0" />
+                                        <TextBox Text="{Binding PingHost, UpdateSourceTrigger=PropertyChanged}" Padding="10,8"
+                                                 Background="{StaticResource BaseBgBrush}" Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" />
+                                    </DockPanel>
+                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <TextBlock Text="{Binding NetPingSummary}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- ==================== PÁGINA 5: CONFIGURAÇÕES & LOGS ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="5">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>

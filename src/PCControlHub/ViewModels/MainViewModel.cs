@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -19,10 +20,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly HealthScoreService _healthScoreService;
     private readonly MaintenanceService _maintenanceService;
     private readonly UpdateService _updateService;
+    private readonly GameProfileService _gameProfileService;
+    private readonly StartupManagerService _startupManagerService;
+    private readonly DebloatAndTweakService _debloatService;
+    private readonly PackageCatalogService _packageCatalogService;
+    private readonly MouseTestService _mouseTestService;
+    private readonly NetworkDiagnosticsService _networkService;
     private readonly DispatcherTimer _sensorTimer;
+    private readonly DispatcherTimer _gameTimer;
+    private CancellationTokenSource? _pingCts;
 
     private Func<Task>? _pendingModalAction;
     private bool _pawnIODismissed;
+    private List<CatalogPackageItem> _allPackages = new();
 
     public string AppVersionText => $"v{AppInfo.Version}";
     public string ProductTitle => AppInfo.ProductName;
@@ -36,6 +46,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<PowerPlanInfo> PowerPlans { get; } = new();
     public ObservableCollection<AuditLogEntry> AuditLogs { get; } = new();
     public ObservableCollection<string> MaintenanceOutputLines { get; } = new();
+
+    // Fase 2 Collections
+    public ObservableCollection<GameProfile> GameProfiles { get; } = new();
+    public ObservableCollection<CoreToggleItem> CoreToggles { get; } = new();
+    public ObservableCollection<StartupEntryItem> StartupEntries { get; } = new();
+    public ObservableCollection<SystemTweakItem> SystemTweaks { get; } = new();
+    public ObservableCollection<BloatwareAppItem> BloatwareApps { get; } = new();
+    public ObservableCollection<CatalogPackageItem> FilteredPackages { get; } = new();
 
     [ObservableProperty] private int _selectedPageIndex;
     [ObservableProperty] private int _selectedOptimizeTabIndex;
@@ -57,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _isBusy;
 
     public bool IsNotBusy => !IsBusy;
+
     [ObservableProperty] private string _busyMessage = string.Empty;
     [ObservableProperty] private string _noticeMessage = string.Empty;
     [ObservableProperty] private bool _hasNotice;
@@ -67,6 +86,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _modalDescription = string.Empty;
     [ObservableProperty] private string _modalRiskLabel = "Risco Baixo";
     [ObservableProperty] private bool _modalIsHighRisk;
+
+    // Fase 2: Novo Perfil de Jogo
+    [ObservableProperty] private string _newGameName = string.Empty;
+    [ObservableProperty] private string _newGameExecutable = string.Empty;
+    [ObservableProperty] private int _newGamePriorityIndex = 2; // 0=Normal, 1=AboveNormal, 2=High
+    [ObservableProperty] private bool _newGamePurgeStandby = true;
+
+    // Fase 2: Catálogo Winget
+    [ObservableProperty] private string _packageSearchQuery = string.Empty;
+    [ObservableProperty] private string _wingetProgressText = string.Empty;
+
+    // Fase 2: Testes Integrados
+    [ObservableProperty] private bool _isMonitorTestRunning;
+    [ObservableProperty] private int _mouseCurrentHz;
+    [ObservableProperty] private int _mousePeakHz;
+    [ObservableProperty] private int _mouseTotalClicks;
+    [ObservableProperty] private int _mouseDoubleClickFaults;
+    [ObservableProperty] private string _pingHost = "1.1.1.1";
+    [ObservableProperty] private bool _isPingRunning;
+    [ObservableProperty] private string _netPingSummary = "Pronto para testar";
 
     public double ScoreStrokeDashOffset => 383.27 * (1.0 - Math.Clamp(HealthScore, 0, 100) / 100.0);
 
@@ -82,21 +121,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _healthScoreService = new HealthScoreService();
         _maintenanceService = new MaintenanceService(_auditLogger);
         _updateService = new UpdateService();
+        _gameProfileService = new GameProfileService(_auditLogger, _memoryService, _maintenanceService);
+        _startupManagerService = new StartupManagerService(_auditLogger);
+        _debloatService = new DebloatAndTweakService(_auditLogger);
+        _packageCatalogService = new PackageCatalogService(_auditLogger);
+        _mouseTestService = new MouseTestService();
+        _networkService = new NetworkDiagnosticsService();
 
         _auditLogger.LogsChanged += () => App.Current?.Dispatcher.Invoke(ReloadAuditLogs);
 
+        for (int i = 0; i < Environment.ProcessorCount; i++)
+            CoreToggles.Add(new CoreToggleItem { Index = i, IsSelected = true });
+
         _sensorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         _sensorTimer.Tick += (_, _) => TickSensors();
+
+        _gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.0) };
+        _gameTimer.Tick += async (_, _) => await EvaluateGamesTickAsync();
     }
 
     public async Task InitializeAsync()
     {
         ReloadAuditLogs();
+        ReloadGameProfiles();
+        ReloadTweaks();
+
         await _sensorService.OpenAsync();
         TickSensors();
         _sensorTimer.Start();
+        _gameTimer.Start();
 
         await RefreshSystemSnapshotAsync();
+        await RefreshPhase2DataAsync();
     }
 
     partial void OnSelectedPageIndexChanged(int value)
@@ -105,13 +161,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             0 => ("Painel", "Visão geral da saúde e desempenho do sistema"),
             1 => ("Hardware Monitor", "Sensores em tempo real e especificações do PC"),
-            2 => ("Otimizar", "Memória RAM, manutenção do Windows e energia"),
-            3 => ("Configurações & Logs", "Histórico auditável, reversão e atualizações"),
+            2 => ("Otimizar", "Memória RAM, perfis de jogos, manutenção, debloat e energia"),
+            3 => ("Instalar Apps", "Instalação em lote via winget"),
+            4 => ("Ferramentas & Testes", "Diagnósticos de monitor, mouse e rede"),
+            5 => ("Configurações & Logs", "Histórico auditável, reversão e atualizações"),
             _ => ("Painel", "Visão geral do sistema")
         };
+
+        if (value != 4 && IsMonitorTestRunning)
+            IsMonitorTestRunning = false;
     }
 
     partial void OnHealthScoreChanged(int value) => OnPropertyChanged(nameof(ScoreStrokeDashOffset));
+    partial void OnPackageSearchQueryChanged(string value) => ApplyPackageFilter();
 
     private void TickSensors()
     {
@@ -122,6 +184,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ShowPawnIOBanner = true;
         else if (!_sensorService.NeedsPawnIODriver)
             ShowPawnIOBanner = false;
+    }
+
+    private async Task EvaluateGamesTickAsync()
+    {
+        if (GameProfiles.Count == 0) return;
+        string? evt = await _gameProfileService.EvaluateRunningGamesAsync(GameProfiles);
+        if (!string.IsNullOrWhiteSpace(evt))
+            ShowNotice(evt);
     }
 
     [RelayCommand]
@@ -148,6 +218,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         MemorySnapshot = _memoryService.GetSnapshot();
 
         EvaluateHealth();
+    }
+
+    private async Task RefreshPhase2DataAsync()
+    {
+        var startupTask = _startupManagerService.GetStartupEntriesAsync();
+        var bloatTask = _debloatService.ScanInstalledBloatwareAsync();
+        var pkgTask = _packageCatalogService.LoadCatalogWithStatusAsync();
+
+        await Task.WhenAll(startupTask, bloatTask, pkgTask);
+
+        StartupEntries.Clear();
+        foreach (var item in await startupTask)
+            StartupEntries.Add(item);
+
+        BloatwareApps.Clear();
+        foreach (var item in await bloatTask)
+            BloatwareApps.Add(item);
+
+        _allPackages = (await pkgTask).ToList();
+        ApplyPackageFilter();
+    }
+
+    private void ApplyPackageFilter()
+    {
+        FilteredPackages.Clear();
+        string q = PackageSearchQuery.Trim();
+        foreach (var pkg in _allPackages)
+        {
+            if (string.IsNullOrEmpty(q)
+                || pkg.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || pkg.Category.Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredPackages.Add(pkg);
+            }
+        }
     }
 
     private void EvaluateHealth()
@@ -223,7 +328,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 else if (rec.Id == "power-plan-review")
                 {
                     SelectedPageIndex = 2;
-                    SelectedOptimizeTabIndex = 2;
+                    SelectedOptimizeTabIndex = 4;
                     return;
                 }
                 else if (rec.Id == "thermal-warning")
@@ -249,6 +354,52 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ShowNotice(res.Message);
                 await RefreshSystemSnapshotAsync();
             });
+    }
+
+    [RelayCommand]
+    private void AddGameProfile()
+    {
+        if (string.IsNullOrWhiteSpace(NewGameName) || string.IsNullOrWhiteSpace(NewGameExecutable))
+        {
+            ShowNotice("Informe o nome do jogo e o executável (ex.: cs2.exe).");
+            return;
+        }
+
+        var priority = NewGamePriorityIndex switch
+        {
+            0 => ProcessPriorityClass.Normal,
+            1 => ProcessPriorityClass.AboveNormal,
+            _ => ProcessPriorityClass.High
+        };
+
+        long mask = GameProfileService.BuildAffinityMask(
+            CoreToggles.Where(c => c.IsSelected).Select(c => c.Index),
+            Environment.ProcessorCount);
+
+        var profile = new GameProfile
+        {
+            Name = NewGameName.Trim(),
+            ExecutableName = NewGameExecutable.Trim(),
+            Priority = priority,
+            AffinityMask = mask,
+            PurgeStandbyOnLaunch = NewGamePurgeStandby,
+            IsEnabled = true
+        };
+
+        GameProfiles.Add(profile);
+        _gameProfileService.SaveProfiles(GameProfiles);
+        NewGameName = string.Empty;
+        NewGameExecutable = string.Empty;
+        ShowNotice($"Perfil '{profile.Name}' salvo. Será aplicado automaticamente ao iniciar {profile.ExecutableName}.");
+    }
+
+    [RelayCommand]
+    private void RemoveGameProfile(GameProfile? profile)
+    {
+        if (profile == null) return;
+        GameProfiles.Remove(profile);
+        _gameProfileService.SaveProfiles(GameProfiles);
+        ShowNotice($"Perfil '{profile.Name}' removido.");
     }
 
     [RelayCommand]
@@ -298,6 +449,154 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void RequestApplyTweak(SystemTweakItem? tweak)
+    {
+        if (tweak == null) return;
+
+        OpenConfirmationModal(
+            tweak.Title,
+            $"{tweak.Description} O valor anterior do Registro será salvo para reversão em 1 clique.",
+            tweak.Risk,
+            () =>
+            {
+                var res = _debloatService.ApplyTweak(tweak.Id);
+                ShowNotice(res.Summary);
+                ReloadTweaks();
+                return Task.CompletedTask;
+            });
+    }
+
+    [RelayCommand]
+    private void RequestToggleStartup(StartupEntryItem? item)
+    {
+        if (item == null) return;
+        string actionLabel = item.IsEnabled ? "Desativar inicialização" : "Reativar inicialização";
+
+        OpenConfirmationModal(
+            $"{actionLabel}: {item.Name}",
+            $"Comando: {item.Command}\nA alteração é reversível pelo histórico auditável.",
+            RiskLevel.Low,
+            async () =>
+            {
+                var res = _startupManagerService.ToggleStartupEntry(item);
+                ShowNotice(res.Summary);
+                await RefreshPhase2DataAsync();
+            });
+    }
+
+    [RelayCommand]
+    private void RequestRemoveSelectedBloatware()
+    {
+        int count = BloatwareApps.Count(a => a.IsSelected);
+        if (count == 0)
+        {
+            ShowNotice("Selecione ao menos um aplicativo UWP para remover.");
+            return;
+        }
+
+        OpenConfirmationModal(
+            "Remover aplicativos UWP selecionados",
+            $"{count} aplicativo(s) de consumo serão removidos. Aplicativos Xbox e recursos de jogos são preservados.",
+            RiskLevel.Medium,
+            async () =>
+            {
+                var res = await _debloatService.RemoveBloatwareAsync(BloatwareApps);
+                ShowNotice(res.Summary);
+                await RefreshPhase2DataAsync();
+            });
+    }
+
+    [RelayCommand]
+    private void RequestInstallSelectedPackages()
+    {
+        var selected = _allPackages.Where(p => p.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            ShowNotice("Selecione ao menos um aplicativo para instalar.");
+            return;
+        }
+
+        string names = string.Join(", ", selected.Select(s => s.Name));
+        OpenConfirmationModal(
+            $"Instalar {selected.Count} aplicativo(s) via winget",
+            $"Pacotes selecionados: {names}. A instalação será silenciosa com aceitação automática dos termos.",
+            RiskLevel.Low,
+            async () =>
+            {
+                var (ok, fail) = await _packageCatalogService.InstallSelectedAsync(
+                    selected,
+                    msg => App.Current?.Dispatcher.Invoke(() => WingetProgressText = msg));
+
+                WingetProgressText = string.Empty;
+                ShowNotice($"Instalação concluída: {ok} instalado(s), {fail} falha(s).");
+            });
+    }
+
+    [RelayCommand]
+    private void ToggleMonitorTest() => IsMonitorTestRunning = !IsMonitorTestRunning;
+
+    public void OnTestMouseMove()
+    {
+        _mouseTestService.RecordMove();
+        MouseCurrentHz = _mouseTestService.CurrentPollingHz;
+        MousePeakHz = _mouseTestService.PeakPollingHz;
+    }
+
+    public void OnTestMouseClick()
+    {
+        _mouseTestService.RecordClick();
+        MouseTotalClicks = _mouseTestService.TotalClicks;
+        MouseDoubleClickFaults = _mouseTestService.DoubleClickFaults;
+    }
+
+    [RelayCommand]
+    private void ResetMouseTest()
+    {
+        _mouseTestService.Reset();
+        MouseCurrentHz = 0;
+        MousePeakHz = 0;
+        MouseTotalClicks = 0;
+        MouseDoubleClickFaults = 0;
+    }
+
+    [RelayCommand]
+    private async Task RunPingTestAsync()
+    {
+        if (IsPingRunning)
+        {
+            _pingCts?.Cancel();
+            return;
+        }
+
+        string target = string.IsNullOrWhiteSpace(PingHost) ? "1.1.1.1" : PingHost.Trim();
+        _pingCts = new CancellationTokenSource();
+        IsPingRunning = true;
+        NetPingSummary = $"Testando {target}...";
+
+        try
+        {
+            await _networkService.RunContinuousPingAsync(
+                target,
+                count: 20,
+                stats => App.Current?.Dispatcher.Invoke(() =>
+                {
+                    NetPingSummary = $"Enviados: {stats.SentCount}/20 · Média: {stats.AveragePingMs:F1} ms · Jitter: {stats.JitterMs:F1} ms · Perda: {stats.PacketLossPercent:F1}%";
+                }),
+                _pingCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            NetPingSummary += " (cancelado)";
+        }
+        finally
+        {
+            IsPingRunning = false;
+            _pingCts.Dispose();
+            _pingCts = null;
+        }
+    }
+
+    [RelayCommand]
     private void RequestActivatePowerPlan(PowerPlanInfo? plan)
     {
         if (plan == null || plan.IsActive) return;
@@ -325,7 +624,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             var res = await _maintenanceService.RevertActionAsync(entry);
             ShowNotice(res.Summary);
+            ReloadTweaks();
             await RefreshSystemSnapshotAsync();
+            await RefreshPhase2DataAsync();
         }
         finally
         {
@@ -455,9 +756,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AuditLogs.Add(item);
     }
 
+    private void ReloadGameProfiles()
+    {
+        GameProfiles.Clear();
+        foreach (var p in _gameProfileService.LoadProfiles())
+            GameProfiles.Add(p);
+    }
+
+    private void ReloadTweaks()
+    {
+        SystemTweaks.Clear();
+        foreach (var t in _debloatService.GetTweaks())
+            SystemTweaks.Add(t);
+    }
+
     public void Dispose()
     {
+        _pingCts?.Cancel();
         _sensorTimer.Stop();
+        _gameTimer.Stop();
         _sensorService.Dispose();
     }
 }

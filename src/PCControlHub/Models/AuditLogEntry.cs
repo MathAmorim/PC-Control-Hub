@@ -3,7 +3,9 @@ namespace PCControlHub.Models;
 public enum AuditRevertType
 {
     None,
-    PowerPlan
+    PowerPlan,
+    RegistryValue,
+    StartupEntry
 }
 
 public sealed class AuditLogEntry

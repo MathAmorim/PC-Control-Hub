@@ -8,7 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>PCControlHub</AssemblyName>
     <Product>PC Control Hub</Product>
-    <Version>0.1.0-beta.2</Version>
+    <Version>0.2.0-beta.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Optimize>true</Optimize>
   </PropertyGroup>

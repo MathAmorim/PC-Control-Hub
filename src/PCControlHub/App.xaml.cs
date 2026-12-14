@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using PCControlHub.Models;
 using PCControlHub.Services;
+using PCControlHub.Views;
 
 namespace PCControlHub;
 
@@ -21,9 +23,7 @@ public partial class App : Application
                 return;
             }
 
-            var settings = new AppSettingsService().Load();
-            bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase))
-                                  || settings.StartMinimizedToTray;
+            bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
 
             var window = new MainWindow(startMinimized);
             MainWindow = window;
@@ -32,7 +32,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            HandleFatalException("Startup", ex, isTerminating: true);
+            ShowErrorDialog(AppErrorCode.StartupFailure, ex);
             Shutdown(1);
         }
     }
@@ -46,62 +46,71 @@ public partial class App : Application
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        string logPath = WriteCrashLog("UI Thread (DispatcherUnhandledException)", e.Exception);
-        MessageBox.Show(
-            $"Ocorreu um erro inesperado na interface:\n\n{e.Exception.Message}\n\nDetalhes completos salvos em:\n{logPath}",
-            $"{AppInfo.ProductName} — Erro Inesperado",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
-
-        // Mantém o aplicativo aberto após informar o motivo do erro
+        ShowErrorDialog(AppErrorCode.UiThreadUnhandled, e.Exception);
         e.Handled = true;
     }
 
     private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
         var ex = e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString() ?? "Erro desconhecido");
-        HandleFatalException("AppDomain.UnhandledException", ex, e.IsTerminating);
+        ShowErrorDialog(AppErrorCode.DomainUnhandled, ex);
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        WriteCrashLog("Background Task (UnobservedTaskException)", e.Exception);
+        WriteCrashLog(AppErrorCode.BackgroundTaskUnobserved, e.Exception);
         e.SetObserved();
     }
 
-    private static void HandleFatalException(string source, Exception ex, bool isTerminating)
+    private static void ShowErrorDialog(AppErrorCode code, Exception ex)
     {
-        string logPath = WriteCrashLog(source, ex);
+        string logPath = WriteCrashLog(code, ex);
+        var desc = AppErrorCatalog.Get(code);
         try
         {
-            MessageBox.Show(
-                $"Ocorreu um erro inesperado ({source}):\n\n{ex.Message}\n\nDetalhes completos salvos em:\n{logPath}",
-                $"{AppInfo.ProductName} — Relatório de Erro",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            var dialog = new ErrorDialogWindow(code, ex.Message, logPath);
+            var owner = Current?.MainWindow;
+            if (owner != null && owner.IsLoaded && owner.IsVisible)
+            {
+                dialog.Owner = owner;
+            }
+            else
+            {
+                dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+            dialog.ShowDialog();
         }
-        catch { }
+        catch
+        {
+            try
+            {
+                MessageBox.Show(
+                    $"{AppErrorCatalog.FormatMessage(code, ex.Message)}\n\n{desc.SuggestedAction}\n\nLog salvo em:\n{logPath}",
+                    $"{AppInfo.ProductName} · {desc.Code}",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch { }
+        }
     }
 
-    private static string WriteCrashLog(string source, Exception ex)
+    private static string WriteCrashLog(AppErrorCode code, Exception ex)
     {
-        string logsDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PCControlHub",
-            "logs");
+        string codeStr = AppErrorCatalog.CodeOf(code);
+        string logsDir = AppPaths.LogsDirectory;
 
-        string crashFile = Path.Combine(logsDir, $"crash-{DateTime.Now:yyyyMMdd-HHmmss}.log");
+        string crashFile = Path.Combine(logsDir, $"crash-{codeStr}-{DateTime.Now:yyyyMMdd-HHmmss}.log");
         try
         {
             Directory.CreateDirectory(logsDir);
             string content =
                 $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}] {AppInfo.ProductName} v{AppInfo.Version}{Environment.NewLine}" +
-                $"Origem: {source}{Environment.NewLine}" +
+                $"Código: {codeStr} ({AppErrorCatalog.Get(code).Title}){Environment.NewLine}" +
                 $"Exceção: {ex.GetType().FullName}: {ex.Message}{Environment.NewLine}" +
                 $"StackTrace:{Environment.NewLine}{ex}{Environment.NewLine}";
 
             File.WriteAllText(crashFile, content);
-            new AuditLoggerService().LogDiagnostic($"CRASH [{source}] {ex.GetType().Name}: {ex.Message} -> {crashFile}");
+            new AuditLoggerService().LogDiagnostic($"[{codeStr}] {ex.GetType().Name}: {ex.Message} -> {crashFile}");
         }
         catch { }
 
@@ -115,7 +124,7 @@ public partial class App : Application
         var maintenance = new MaintenanceService(logger);
 
         var (freedBytes, deleted) = await cleanup.CleanTempFilesAsync();
-        await maintenance.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (FlushDNS)", _ => { });
+        await maintenance.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { });
         logger.RecordAction(
             "Revisão Semanal",
             "Limpeza semanal automática concluída",

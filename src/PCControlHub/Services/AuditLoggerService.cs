@@ -15,12 +15,12 @@ public sealed class AuditLoggerService
 
     public AuditLoggerService(string? baseDirectory = null)
     {
-        string root = baseDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PCControlHub");
+        string root = baseDirectory ?? AppPaths.DataDirectory;
 
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(root, "logs"));
+        if (baseDirectory == null)
+            AppPaths.MigrateLegacyFileIfNeeded(root, "audit-logs.json");
 
         _auditFilePath = Path.Combine(root, "audit-logs.json");
         _textLogPath = Path.Combine(root, "logs", "app.log");

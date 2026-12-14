@@ -27,16 +27,10 @@
                 BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="0,0,1,0">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,26,22,18">
-                    <Image Source="app.ico" Width="36" Height="36" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ProductTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />
-                        <TextBlock Text="DESKTOP UTILITY" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" />
-                    </StackPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,26,22,22">
+                    <Image Source="app.ico" Width="34" Height="34" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="{Binding ProductTitle}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
                 </StackPanel>
-
-                <TextBlock DockPanel.Dock="Top" Text="WORKSPACE" Margin="22,8,22,10"
-                           FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
 
                 <Border DockPanel.Dock="Bottom" Margin="14,12,14,18" Padding="14,10"
                         Style="{StaticResource PanelCardStyle}">
@@ -74,31 +68,56 @@
 
         <!-- ÁREA PRINCIPAL -->
         <Grid Grid.Column="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="60" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <Border Grid.Row="0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="28,0">
-                <DockPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Workspace" Foreground="{StaticResource MutedBrush}" FontSize="13" />
-                        <TextBlock Text=" / " Foreground="{StaticResource MutedBrush}" FontSize="13" />
-                        <TextBlock Text="{Binding CurrentPageTitle}" Foreground="{StaticResource InkBrush}" FontSize="13" FontWeight="Medium" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding BusyMessage}"
-                                   Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
-                                   Foreground="{StaticResource AccentBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0" />
-                        <Button Style="{StaticResource SecondaryButtonStyle}"
-                                Command="{Binding RequestCreateRestorePointCommand}"
-                                Content="Ponto de restauração" />
-                    </StackPanel>
+            <!-- Toast Pop-up Flutuante no Topo (some automaticamente e limpa ao trocar de tela) -->
+            <Border Panel.ZIndex="40"
+                    Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}"
+                    VerticalAlignment="Top" HorizontalAlignment="Center"
+                    Margin="24,16,24,0" MaxWidth="740"
+                    CornerRadius="8" BorderThickness="1" Padding="16,10">
+                <Border.Effect>
+                    <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.55" />
+                </Border.Effect>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="#EE182230" />
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding NoticeIsError}" Value="True">
+                                <Setter Property="Background" Value="#EE2A181B" />
+                                <Setter Property="BorderBrush" Value="{StaticResource DangerBorderBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="×" FontSize="15" FontWeight="Bold"
+                            Style="{StaticResource SecondaryButtonStyle}" Padding="8,2" MinHeight="26" Margin="14,0,0,0"
+                            Command="{Binding DismissNoticeCommand}" />
+                    <TextBlock Text="{Binding NoticeMessage}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NoticeIsError}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </DockPanel>
             </Border>
 
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,24">
+            <!-- Indicador discreto de operação em andamento -->
+            <Border Panel.ZIndex="35"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                    VerticalAlignment="Top" HorizontalAlignment="Right"
+                    Margin="0,18,28,0" Padding="12,6" CornerRadius="6"
+                    Background="{StaticResource RaisedBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                <TextBlock Text="{Binding BusyMessage}" Foreground="{StaticResource AccentBrush}" FontSize="12" />
+            </Border>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,24">
                 <StackPanel MaxWidth="1120">
 
                     <DockPanel Margin="0,0,0,20">
@@ -107,19 +126,6 @@
                             <TextBlock Text="{Binding CurrentPageSubtitle}" FontSize="13.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                         </StackPanel>
                     </DockPanel>
-
-                    <Border Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}"
-                            Background="{StaticResource AccentSoftBrush}"
-                            BorderBrush="{StaticResource AccentBorderBrush}"
-                            BorderThickness="1" CornerRadius="6" Padding="14,11" Margin="0,0,0,18">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Fechar"
-                                    Style="{StaticResource SecondaryButtonStyle}" Padding="10,4" MinHeight="28"
-                                    Command="{Binding DismissNoticeCommand}" />
-                            <TextBlock Text="{Binding NoticeMessage}" VerticalAlignment="Center"
-                                       Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" FontSize="13" />
-                        </DockPanel>
-                    </Border>
 
                     <!-- Banner Sob Demanda: PawnIO -->
                     <Border Visibility="{Binding ShowPawnIOBanner, Converter={StaticResource BoolToVis}}"
@@ -197,13 +203,18 @@
                                         BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0"
                                         CornerRadius="0,8,8,0" Padding="26">
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Menos ruído. Mais desempenho." FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                                        <TextBlock Text="Check-up do sistema" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
                                         <TextBlock Text="Analise memória em standby, arquivos temporários e plano de energia ativo sem encerrar aplicativos."
                                                    TextWrapping="Wrap" FontSize="13" LineHeight="20" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,16" />
-                                        <Button Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
-                                                IsEnabled="{Binding IsNotBusy}"
-                                                Command="{Binding RunCheckupCommand}"
-                                                Content="Executar check-up" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                                    IsEnabled="{Binding IsNotBusy}"
+                                                    Command="{Binding RunCheckupCommand}"
+                                                    Content="Executar check-up" Margin="0,0,10,0" />
+                                            <Button Style="{StaticResource SecondaryButtonStyle}"
+                                                    Command="{Binding RequestCreateRestorePointCommand}"
+                                                    Content="Criar ponto de restauração" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -326,7 +337,7 @@
                                 <DockPanel LastChildFill="False">
                                     <TextBlock DockPanel.Dock="Top" Text="Plano de energia ativo" FontWeight="SemiBold" Margin="0,0,0,12" />
                                     <TextBlock DockPanel.Dock="Top" Text="{Binding ActivePowerPlanName}" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
-                                    <TextBlock DockPanel.Dock="Top" Text="Detectado dinamicamente via powercfg. Alterações ficam registradas para reversão."
+                                    <TextBlock DockPanel.Dock="Top" Text="Alterações ficam registradas no histórico para reversão."
                                                TextWrapping="Wrap" FontSize="12.5" LineHeight="18" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,18" />
                                 </DockPanel>
                             </Border>
@@ -459,7 +470,7 @@
                                             <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="8,2" MinHeight="24" Margin="10,0,0,0"
                                                     Command="{Binding ShowInfoCommand}" CommandParameter="standby-ram" />
                                         </StackPanel>
-                                        <TextBlock Text="Libera páginas em cache reutilizável via API nativa (NtSetSystemInformation) sem fechar aplicativos."
+                                        <TextBlock Text="Libera memória em cache sem fechar seus aplicativos."
                                                    TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </DockPanel>
@@ -521,7 +532,7 @@
                                         </StackPanel>
                                     </Grid>
 
-                                    <TextBlock Text="Núcleos lógicos permitidos (detectados dinamicamente)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+                                    <TextBlock Text="Núcleos de CPU permitidos" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
                                     <ItemsControl ItemsSource="{Binding CoreToggles}" Margin="0,0,0,14">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -588,6 +599,15 @@
                                 <StackPanel>
                                     <Border Padding="20">
                                         <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Criar ponto" Command="{Binding RequestCreateRestorePointCommand}" />
+                                            <StackPanel>
+                                                <TextBlock Text="Ponto de restauração do Windows" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Crie um ponto preventivo antes de aplicar alterações no sistema." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="20">
+                                        <DockPanel>
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="?" Padding="10,4" MinHeight="32" Margin="0,0,8,0"
                                                         Command="{Binding ShowInfoCommand}" CommandParameter="temp-files" />
@@ -607,7 +627,7 @@
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestFlushDnsCommand}" />
                                             </StackPanel>
                                             <StackPanel>
-                                                <TextBlock Text="Limpar cache DNS (ipconfig /flushdns)" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Limpar cache DNS" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="Renova o cache de resolução DNS local." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </DockPanel>
@@ -620,7 +640,7 @@
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunSfcCommand}" />
                                             </StackPanel>
                                             <StackPanel>
-                                                <TextBlock Text="Verificar arquivos do sistema (sfc /scannow)" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Verificar arquivos do sistema" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="Verifica e repara arquivos protegidos do Windows." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </DockPanel>
@@ -633,7 +653,7 @@
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar" Command="{Binding RequestRunDismCommand}" />
                                             </StackPanel>
                                             <StackPanel>
-                                                <TextBlock Text="Reparar imagem do Windows (DISM /RestoreHealth)" FontWeight="SemiBold" FontSize="14.5" />
+                                                <TextBlock Text="Reparar imagem do Windows" FontWeight="SemiBold" FontSize="14.5" />
                                                 <TextBlock Text="Restaura a integridade da imagem do sistema operacional." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </DockPanel>
@@ -793,7 +813,7 @@
                                 <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Instalar selecionados"
                                         Command="{Binding RequestInstallSelectedPackagesCommand}" />
                                 <StackPanel>
-                                    <TextBlock Text="Instalação silenciosa em lote via winget" FontSize="15.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="Instalação em lote de aplicativos" FontSize="15.5" FontWeight="SemiBold" />
                                     <TextBlock Text="{Binding WingetProgressText, TargetNullValue='Selecione os aplicativos desejados abaixo.'}"
                                                Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
@@ -871,8 +891,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="Pré-visualização ao vivo (dados reais do sistema)" FontSize="15.5" FontWeight="SemiBold" />
-                                        <TextBlock Text="Compatível com anti-cheats (ETW sem injeção de DLL, modo Borderless). Todas as opções são salvas automaticamente."
+                                        <TextBlock Text="Pré-visualização" FontSize="15.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="Compatível com jogos em modo janela sem bordas. Suas alterações são salvas automaticamente."
                                                    FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Top">
@@ -933,7 +953,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Atalho global (personalizável)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <TextBlock Text="Atalho global" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}"
                                                         Content="{Binding HotkeyRecordButtonText}" Command="{Binding ToggleRecordHotkeyCommand}"
@@ -1047,7 +1067,7 @@
                         <!-- Sub-métricas individuais (MSI Afterburner style) -->
                         <Border Style="{StaticResource PanelCardStyle}" Padding="20">
                             <StackPanel>
-                                <TextBlock Text="Métricas &amp; Sub-métricas (ativar/desativar individualmente)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" />
+                                <TextBlock Text="Métricas exibidas" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" />
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -1064,8 +1084,8 @@
                                     <!-- FPS -->
                                     <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
                                         <StackPanel>
-                                            <CheckBox Content="Mostrar bloco FPS" IsChecked="{Binding OverlayShowFps}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
-                                            <WrapPanel>
+                                            <CheckBox Content="Mostrar FPS" IsChecked="{Binding OverlayShowFps}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                            <WrapPanel IsEnabled="{Binding OverlayShowFps}">
                                                 <CheckBox Content="1% Low" IsChecked="{Binding OverlayShowLow1Fps}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
                                                 <CheckBox Content="Mín / Máx (↓ ↑)" IsChecked="{Binding OverlayShowMinMaxFps}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
                                                 <CheckBox Content="Frametime (ms)" IsChecked="{Binding OverlayShowFrametime}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
@@ -1076,13 +1096,13 @@
                                     <!-- CPU -->
                                     <Border Grid.Row="0" Grid.Column="2" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
                                         <StackPanel>
-                                            <CheckBox Content="Mostrar bloco CPU" IsChecked="{Binding OverlayShowCpu}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
-                                            <WrapPanel>
+                                            <CheckBox Content="Mostrar CPU" IsChecked="{Binding OverlayShowCpu}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                            <WrapPanel IsEnabled="{Binding OverlayShowCpu}">
                                                 <CheckBox Content="Uso (%)" IsChecked="{Binding OverlayShowCpuLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
-                                                <CheckBox Content="Pico Uso (↑%)" IsChecked="{Binding OverlayShowCpuPeakLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
-                                                <CheckBox Content="Temp (°C)" IsChecked="{Binding OverlayShowCpuTemp}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Pico de uso (↑%)" IsChecked="{Binding OverlayShowCpuPeakLoad}" IsEnabled="{Binding OverlayCanToggleCpuPeakLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" ToolTip="Requer Uso (%) ativo" />
+                                                <CheckBox Content="Temperatura (°C)" IsChecked="{Binding OverlayShowCpuTemp}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
                                                 <CheckBox Content="Clock (GHz)" IsChecked="{Binding OverlayShowCpuClock}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
-                                                <CheckBox Content="Pico Clock (↑GHz)" IsChecked="{Binding OverlayShowCpuPeakClock}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Pico de clock (↑GHz)" IsChecked="{Binding OverlayShowCpuPeakClock}" IsEnabled="{Binding OverlayCanToggleCpuPeakClock}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" ToolTip="Requer Clock (GHz) ativo" />
                                             </WrapPanel>
                                         </StackPanel>
                                     </Border>
@@ -1090,16 +1110,17 @@
                                     <!-- GPU -->
                                     <Border Grid.Row="2" Grid.Column="0" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
                                         <StackPanel>
-                                            <CheckBox Content="Mostrar bloco GPU" IsChecked="{Binding OverlayShowGpu}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
-                                            <WrapPanel Margin="0,0,0,8">
+                                            <CheckBox Content="Mostrar GPU" IsChecked="{Binding OverlayShowGpu}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                            <WrapPanel IsEnabled="{Binding OverlayShowGpu}" Margin="0,0,0,8">
                                                 <CheckBox Content="Uso (%)" IsChecked="{Binding OverlayShowGpuLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
-                                                <CheckBox Content="Temp (°C)" IsChecked="{Binding OverlayShowGpuTemp}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Temperatura (°C)" IsChecked="{Binding OverlayShowGpuTemp}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
                                                 <CheckBox Content="VRAM" IsChecked="{Binding OverlayShowGpuVram}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
                                             </WrapPanel>
-                                            <DockPanel>
+                                            <DockPanel IsEnabled="{Binding OverlayCanToggleGpuVramUnit}">
                                                 <TextBlock Text="Unidade VRAM:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                <ComboBox SelectedIndex="{Binding OverlayVramUnitIndex}" Width="140" HorizontalAlignment="Left" Padding="8,5">
+                                                <ComboBox SelectedIndex="{Binding OverlayVramUnitIndex}" Width="155" HorizontalAlignment="Left" Padding="8,5">
                                                     <ComboBoxItem Content="GB (usada/total)" />
+                                                    <ComboBoxItem Content="GB (usada)" />
                                                     <ComboBoxItem Content="Porcentagem (%)" />
                                                 </ComboBox>
                                             </DockPanel>
@@ -1109,11 +1130,12 @@
                                     <!-- RAM -->
                                     <Border Grid.Row="2" Grid.Column="2" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
                                         <StackPanel>
-                                            <CheckBox Content="Mostrar bloco RAM" IsChecked="{Binding OverlayShowRam}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
-                                            <DockPanel>
+                                            <CheckBox Content="Mostrar RAM" IsChecked="{Binding OverlayShowRam}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
+                                            <DockPanel IsEnabled="{Binding OverlayShowRam}">
                                                 <TextBlock Text="Unidade RAM:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                <ComboBox SelectedIndex="{Binding OverlayRamUnitIndex}" Width="140" HorizontalAlignment="Left" Padding="8,5">
+                                                <ComboBox SelectedIndex="{Binding OverlayRamUnitIndex}" Width="155" HorizontalAlignment="Left" Padding="8,5">
                                                     <ComboBoxItem Content="GB (usada/total)" />
+                                                    <ComboBoxItem Content="GB (usada)" />
                                                     <ComboBoxItem Content="Porcentagem (%)" />
                                                 </ComboBox>
                                             </DockPanel>
@@ -1270,11 +1292,12 @@
                                 <StackPanel>
                                     <TextBlock Text="Inicialização &amp; Bandeja do Sistema" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,12" />
                                     <CheckBox Content="Iniciar com o Windows"
-                                              IsChecked="{Binding StartWithWindows}" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
+                                              IsChecked="{Binding StartWithWindows}" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                    <CheckBox Content="Iniciar minimizado na bandeja ao iniciar com o Windows"
+                                              IsChecked="{Binding StartMinimizedToTray}" IsEnabled="{Binding StartWithWindows}"
+                                              Foreground="{StaticResource MutedBrush}" Margin="22,0,0,10" />
                                     <CheckBox Content="Minimizar para a bandeja de aplicativos ao fechar a janela"
-                                              IsChecked="{Binding MinimizeToTrayOnClose}" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
-                                    <CheckBox Content="Iniciar minimizado na bandeja do sistema"
-                                              IsChecked="{Binding StartMinimizedToTray}" Foreground="{StaticResource InkBrush}" />
+                                              IsChecked="{Binding MinimizeToTrayOnClose}" Foreground="{StaticResource InkBrush}" />
                                 </StackPanel>
                             </Border>
 
@@ -1289,7 +1312,7 @@
                                                 <Run Text=" · " />
                                                 <Run Text="{Binding AppVersionText, Mode=OneWay}" />
                                             </TextBlock>
-                                            <TextBlock Text="Atualizações verificadas via GitHub Releases. Logs salvos localmente em %LOCALAPPDATA%\PCControlHub."
+                                            <TextBlock Text="Verifique novas versões e escolha o canal de atualizações."
                                                        Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                         </StackPanel>
                                     </DockPanel>
@@ -1306,7 +1329,7 @@
                                             </StackPanel>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="Automação &amp; Backup de Perfis" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding IsWeeklyReviewEnabled, StringFormat={}Revisão Semanal (Domingos 10:00): {0}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                                <TextBlock Text="{Binding WeeklyReviewStatusText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Border>

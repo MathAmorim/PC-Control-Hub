@@ -46,7 +46,7 @@ public sealed class DependencyManagerService
 
             using var process = Process.Start(psi);
             if (process == null)
-                return new CommandExecutionResult(-1, false, "Não foi possível iniciar o winget para instalar o PawnIO.");
+                return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.PawnIOInstallFailed, "Instalador de pacotes indisponível."), AppErrorCatalog.CodeOf(AppErrorCode.PawnIOInstallFailed));
 
             string stdout = await process.StandardOutput.ReadToEndAsync();
             string stderr = await process.StandardError.ReadToEndAsync();
@@ -55,22 +55,23 @@ public sealed class DependencyManagerService
             bool success = process.ExitCode == 0 || IsPawnIOInstalled();
             _logger.RecordAction(
                 "Dependências",
-                "Instalação do driver PawnIO via winget",
+                "Instalação do driver PawnIO",
                 previousValue: "Ausente",
-                newValue: success ? "Instalado" : $"Falha (código {process.ExitCode})");
+                newValue: success ? "Instalado" : $"Falha ({AppErrorCatalog.CodeOf(AppErrorCode.PawnIOInstallFailed)})");
 
             if (success)
-                return new CommandExecutionResult(0, true, "Driver PawnIO instalado com sucesso. Reinicie a leitura de sensores.");
+                return new CommandExecutionResult(0, true, "Driver PawnIO instalado com sucesso.");
 
             return new CommandExecutionResult(
                 process.ExitCode,
                 false,
-                string.IsNullOrWhiteSpace(stderr) ? $"Falha na instalação (código {process.ExitCode}). {stdout}" : stderr.Trim());
+                AppErrorCatalog.FormatMessage(AppErrorCode.PawnIOInstallFailed, string.IsNullOrWhiteSpace(stderr) ? $"Código {process.ExitCode}." : stderr.Trim()),
+                AppErrorCatalog.CodeOf(AppErrorCode.PawnIOInstallFailed));
         }
         catch (Exception ex)
         {
-            _logger.LogDiagnostic($"Erro ao instalar PawnIO: {ex.Message}");
-            return new CommandExecutionResult(-1, false, $"Erro ao executar instalação do PawnIO: {ex.Message}");
+            _logger.LogDiagnostic($"[{AppErrorCatalog.CodeOf(AppErrorCode.PawnIOInstallFailed)}] Erro ao instalar PawnIO: {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.PawnIOInstallFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.PawnIOInstallFailed));
         }
     }
 }

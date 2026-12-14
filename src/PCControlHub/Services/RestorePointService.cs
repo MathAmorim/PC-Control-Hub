@@ -50,12 +50,12 @@ public sealed class RestorePointService
                 return new CommandExecutionResult(0, true, $"Ponto de restauração \"{description}\" criado com sucesso.");
             }
 
-            return new CommandExecutionResult((int)returnValue, false, $"SystemRestore retornou código {returnValue}. Verifique se a Proteção do Sistema está ativa.");
+            return new CommandExecutionResult((int)returnValue, false, AppErrorCatalog.FormatMessage(AppErrorCode.RestorePointFailed, $"Código {returnValue}."), AppErrorCatalog.CodeOf(AppErrorCode.RestorePointFailed));
         }
         catch (Exception ex)
         {
-            _logger.LogDiagnostic($"Falha ao criar ponto de restauração: {ex.Message}");
-            return new CommandExecutionResult(-1, false, $"Erro ao criar ponto de restauração: {ex.Message}");
+            _logger.LogDiagnostic($"[{AppErrorCatalog.CodeOf(AppErrorCode.RestorePointFailed)}] Falha ao criar ponto de restauração: {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.RestorePointFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.RestorePointFailed));
         }
     });
 

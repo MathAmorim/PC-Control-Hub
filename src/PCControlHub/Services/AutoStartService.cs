@@ -25,7 +25,7 @@ public sealed class AutoStartService
         {
             string? exePath = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exePath))
-                return new CommandExecutionResult(-1, false, "Não foi possível localizar o executável atual.");
+                return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.AutoStartConfigFailed, "Executável não localizado."), AppErrorCatalog.CodeOf(AppErrorCode.AutoStartConfigFailed));
 
             string arg = startMinimized ? " --minimized" : string.Empty;
             string args = $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\"{arg}\" /SC ONLOGON /RL HIGHEST /F";
@@ -35,7 +35,7 @@ public sealed class AutoStartService
                 _logger.RecordAction("Sistema", "Ativada inicialização com o Windows", newValue: TaskName);
                 return new CommandExecutionResult(0, true, "Inicialização com o Windows ativada.");
             }
-            return new CommandExecutionResult(code, false, $"Falha ao criar tarefa de inicialização (código {code}).");
+            return new CommandExecutionResult(code, false, AppErrorCatalog.FormatMessage(AppErrorCode.AutoStartConfigFailed, $"Código {code}."), AppErrorCatalog.CodeOf(AppErrorCode.AutoStartConfigFailed));
         }
         else
         {
@@ -45,7 +45,7 @@ public sealed class AutoStartService
                 _logger.RecordAction("Sistema", "Desativada inicialização com o Windows", newValue: "Removida");
                 return new CommandExecutionResult(0, true, "Inicialização com o Windows desativada.");
             }
-            return new CommandExecutionResult(code, false, $"Falha ao remover tarefa de inicialização (código {code}).");
+            return new CommandExecutionResult(code, false, AppErrorCatalog.FormatMessage(AppErrorCode.AutoStartConfigFailed, $"Código {code}."), AppErrorCatalog.CodeOf(AppErrorCode.AutoStartConfigFailed));
         }
     }
 

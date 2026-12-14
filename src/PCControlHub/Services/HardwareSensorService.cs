@@ -174,7 +174,7 @@ public sealed class HardwareSensorService : IDisposable
                     if (!s.Value.HasValue) continue;
                     if (s.SensorType == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
                         thisLoad = s.Value.Value;
-                    else if (s.SensorType == SensorType.Temperature && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                    else if (s.SensorType == SensorType.Temperature && (!thisTemp.HasValue || s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Edge", StringComparison.OrdinalIgnoreCase)))
                         thisTemp = s.Value.Value;
                     else if (s.SensorType == SensorType.Clock && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
                         thisClock = s.Value.Value;

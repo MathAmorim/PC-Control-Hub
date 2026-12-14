@@ -25,7 +25,7 @@ public sealed class ScheduledMaintenanceService
         {
             string? exePath = Environment.ProcessPath;
             if (string.IsNullOrWhiteSpace(exePath))
-                return new CommandExecutionResult(-1, false, "Não foi possível localizar o executável atual.");
+                return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.WeeklyScheduleFailed, "Executável não localizado."), AppErrorCatalog.CodeOf(AppErrorCode.WeeklyScheduleFailed));
 
             string args = $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" --scheduled-cleanup\" /SC WEEKLY /D SUN /ST 10:00 /RL HIGHEST /F";
             int code = await RunSchtasksAsync(args);
@@ -34,7 +34,7 @@ public sealed class ScheduledMaintenanceService
                 _logger.RecordAction("Manutenção", "Ativada Revisão Semanal automática (Domingos 10:00)", newValue: TaskName);
                 return new CommandExecutionResult(0, true, "Revisão Semanal agendada para todos os domingos às 10:00.");
             }
-            return new CommandExecutionResult(code, false, $"Falha ao criar tarefa agendada (código {code}).");
+            return new CommandExecutionResult(code, false, AppErrorCatalog.FormatMessage(AppErrorCode.WeeklyScheduleFailed, $"Código {code}."), AppErrorCatalog.CodeOf(AppErrorCode.WeeklyScheduleFailed));
         }
         else
         {
@@ -44,7 +44,7 @@ public sealed class ScheduledMaintenanceService
                 _logger.RecordAction("Manutenção", "Desativada Revisão Semanal automática", newValue: "Removida");
                 return new CommandExecutionResult(0, true, "Revisão Semanal automática desativada.");
             }
-            return new CommandExecutionResult(code, false, $"Falha ao remover tarefa agendada (código {code}).");
+            return new CommandExecutionResult(code, false, AppErrorCatalog.FormatMessage(AppErrorCode.WeeklyScheduleFailed, $"Código {code}."), AppErrorCatalog.CodeOf(AppErrorCode.WeeklyScheduleFailed));
         }
     }
 

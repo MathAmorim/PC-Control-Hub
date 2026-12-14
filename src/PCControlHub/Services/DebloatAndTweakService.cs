@@ -25,7 +25,7 @@ public sealed class DebloatAndTweakService
         new TweakSpec(
             "disable-copilot",
             "Desativar Windows Copilot",
-            "Desativa o Copilot via política do sistema (TurnOffWindowsCopilot = 1).",
+            "Desativa o Windows Copilot no sistema.",
             "Privacidade & IA",
             RiskLevel.Low,
             RegistryHive.LocalMachine,
@@ -37,7 +37,7 @@ public sealed class DebloatAndTweakService
         new TweakSpec(
             "disable-web-search",
             "Remover busca web / Bing no Menu Iniciar",
-            "Impede que o Menu Iniciar envie pesquisas locais para a web (DisableSearchBoxSuggestions = 1).",
+            "Impede que o Menu Iniciar envie pesquisas locais para a web.",
             "Privacidade & IA",
             RiskLevel.Low,
             RegistryHive.LocalMachine,
@@ -49,7 +49,7 @@ public sealed class DebloatAndTweakService
         new TweakSpec(
             "disable-consumer-ads",
             "Desativar sugestões e anúncios do Windows",
-            "Desativa apps sugeridos e dicas automáticas no Menu Iniciar (DisableWindowsConsumerFeatures = 1).",
+            "Desativa aplicativos sugeridos e dicas no Menu Iniciar.",
             "Privacidade & IA",
             RiskLevel.Low,
             RegistryHive.LocalMachine,
@@ -61,7 +61,7 @@ public sealed class DebloatAndTweakService
         new TweakSpec(
             "enable-hags",
             "Ativar Agendamento de GPU por Hardware (HAGS)",
-            "Define HwSchMode = 2 para reduzir latência de renderização em GPUs compatíveis.",
+            "Reduz a latência de renderização em GPUs compatíveis.",
             "Gaming & GPU",
             RiskLevel.Medium,
             RegistryHive.LocalMachine,
@@ -73,7 +73,7 @@ public sealed class DebloatAndTweakService
         new TweakSpec(
             "disable-gamedvr",
             "Desativar gravação em segundo plano (GameDVR)",
-            "Define AllowGameDVR = 0 para evitar micro-stuttering em jogos.",
+            "Evita engasgos causados pela gravação em segundo plano durante jogos.",
             "Gaming & GPU",
             RiskLevel.Low,
             RegistryHive.LocalMachine,
@@ -85,7 +85,7 @@ public sealed class DebloatAndTweakService
         new TweakSpec(
             "disable-mouse-accel",
             "Desativar aceleração do mouse",
-            "Remove 'Aprimorar precisão do ponteiro' (MouseSpeed = 0) para mira 1:1 em jogos.",
+            "Desativa a aceleração do ponteiro para resposta 1:1 em jogos.",
             "Periféricos",
             RiskLevel.Low,
             RegistryHive.CurrentUser,
@@ -164,7 +164,7 @@ public sealed class DebloatAndTweakService
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, $"Erro ao aplicar '{spec.Title}': {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.RegistryWriteFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.RegistryWriteFailed));
         }
     }
 
@@ -174,7 +174,7 @@ public sealed class DebloatAndTweakService
         {
             string[] parts = encodedPrevious.Split('|', 5);
             if (parts.Length != 5)
-                return new CommandExecutionResult(-1, false, "Formato inválido para reversão de registro.");
+                return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.RegistryRevertFailed, "Formato inválido."), AppErrorCatalog.CodeOf(AppErrorCode.RegistryRevertFailed));
 
             var hive = parts[0] == "HKLM" ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
             string subKey = parts[1];
@@ -185,7 +185,7 @@ public sealed class DebloatAndTweakService
             using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
             using var key = root.CreateSubKey(subKey);
             if (key == null)
-                return new CommandExecutionResult(-1, false, "Não foi possível abrir chave de registro.");
+                return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.RegistryRevertFailed, "Chave inacessível."), AppErrorCatalog.CodeOf(AppErrorCode.RegistryRevertFailed));
 
             if (rawPrev == "<ABSENT>")
             {
@@ -200,11 +200,11 @@ public sealed class DebloatAndTweakService
                 key.SetValue(valueName, rawPrev, kind);
             }
 
-            return new CommandExecutionResult(0, true, $"Valor de registro '{valueName}' restaurado.");
+            return new CommandExecutionResult(0, true, $"Configuração '{valueName}' restaurada.");
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, $"Erro ao reverter registro: {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.RegistryRevertFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.RegistryRevertFailed));
         }
     }
 

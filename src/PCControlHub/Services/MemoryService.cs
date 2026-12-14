@@ -46,7 +46,7 @@ public sealed class MemoryService
 
         if (!EnablePrivilege("SeProfileSingleProcessPrivilege"))
         {
-            return (false, 0UL, "Não foi possível habilitar o privilégio SeProfileSingleProcessPrivilege. Execute como Administrador.");
+            return (false, 0UL, AppErrorCatalog.FormatMessage(AppErrorCode.StandbyPrivilegeFailed));
         }
 
         int command = MemoryPurgeStandbyList;
@@ -57,7 +57,7 @@ public sealed class MemoryService
             int ntStatus = NtSetSystemInformation(SystemMemoryListInformation, ptr, sizeof(int));
             if (ntStatus != 0)
             {
-                return (false, 0UL, $"NtSetSystemInformation retornou NTSTATUS 0x{ntStatus:X8}.");
+                return (false, 0UL, AppErrorCatalog.FormatMessage(AppErrorCode.StandbyPurgeApiFailed, $"Status 0x{ntStatus:X8}."));
             }
         }
         finally

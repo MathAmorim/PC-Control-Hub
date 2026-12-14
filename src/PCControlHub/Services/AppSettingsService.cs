@@ -21,10 +21,10 @@ public sealed class AppSettingsService
 
     public AppSettingsService(string? baseDirectory = null)
     {
-        string root = baseDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PCControlHub");
+        string root = baseDirectory ?? AppPaths.DataDirectory;
         Directory.CreateDirectory(root);
+        if (baseDirectory == null)
+            AppPaths.MigrateLegacyFileIfNeeded(root, "settings.json");
         _settingsPath = Path.Combine(root, "settings.json");
     }
 

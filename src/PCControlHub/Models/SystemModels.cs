@@ -82,9 +82,11 @@ public sealed record UpdateCheckResult(
     string? LatestVersion,
     string? ReleaseUrl,
     string Message,
-    string? InstallerDownloadUrl = null);
+    string? InstallerDownloadUrl = null,
+    string? ErrorCode = null);
 
 public sealed record CommandExecutionResult(
     int ExitCode,
     bool Success,
-    string Summary);
+    string Summary,
+    string? ErrorCode = null);

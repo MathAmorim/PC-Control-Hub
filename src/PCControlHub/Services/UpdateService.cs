@@ -31,14 +31,14 @@ public sealed class UpdateService
                 return new UpdateCheckResult(false, current, null, null, "Nenhum release publicado no GitHub até o momento.");
 
             if (!response.IsSuccessStatusCode)
-                return new UpdateCheckResult(false, current, null, null, $"Não foi possível verificar atualizações (HTTP {(int)response.StatusCode}).");
+                return new UpdateCheckResult(false, current, null, null, AppErrorCatalog.FormatMessage(AppErrorCode.UpdateCheckFailed, $"HTTP {(int)response.StatusCode}"), ErrorCode: AppErrorCatalog.CodeOf(AppErrorCode.UpdateCheckFailed));
 
             string json = await response.Content.ReadAsStringAsync(cancellationToken);
             return EvaluateReleasesJson(json, current, includePrereleases);
         }
         catch (Exception ex)
         {
-            return new UpdateCheckResult(false, current, null, null, $"Erro ao verificar atualizações: {ex.Message}");
+            return new UpdateCheckResult(false, current, null, null, AppErrorCatalog.FormatMessage(AppErrorCode.UpdateCheckFailed, ex.Message), ErrorCode: AppErrorCatalog.CodeOf(AppErrorCode.UpdateCheckFailed));
         }
     }
 
@@ -139,7 +139,7 @@ public sealed class UpdateService
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, $"Erro ao baixar/instalar atualização: {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.UpdateInstallFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
         }
     }
 

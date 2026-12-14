@@ -47,7 +47,7 @@ public sealed partial class MaintenanceService
         var res = await CaptureProcessOutputAsync("powercfg", $"/setactive {targetPlan.Guid:D}");
         if (res.ExitCode != 0)
         {
-            return new CommandExecutionResult(res.ExitCode, false, $"Falha ao ativar plano \"{targetPlan.Name}\".");
+            return new CommandExecutionResult(res.ExitCode, false, AppErrorCatalog.FormatMessage(AppErrorCode.PowerPlanChangeFailed, targetPlan.Name), AppErrorCatalog.CodeOf(AppErrorCode.PowerPlanChangeFailed));
         }
 
         if (recordAudit)
@@ -155,7 +155,8 @@ public sealed partial class MaintenanceService
             return new CommandExecutionResult(
                 process.ExitCode,
                 success,
-                success ? $"{actionTitle} concluído." : $"{actionTitle} finalizado com código {process.ExitCode}.");
+                success ? $"{actionTitle} concluído." : AppErrorCatalog.FormatMessage(AppErrorCode.MaintenanceCommandFailed, $"{actionTitle} (código {process.ExitCode})"),
+                success ? null : AppErrorCatalog.CodeOf(AppErrorCode.MaintenanceCommandFailed));
         }
         catch (OperationCanceledException)
         {
@@ -163,7 +164,7 @@ public sealed partial class MaintenanceService
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, $"Erro ao executar {actionTitle}: {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.MaintenanceCommandFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.MaintenanceCommandFailed));
         }
     }
 

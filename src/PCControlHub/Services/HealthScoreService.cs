@@ -23,7 +23,7 @@ public sealed class HealthScoreService
                 Description: "Libere memória reservada em cache sem encerrar seus aplicativos.",
                 ImpactLabel: $"{memory.StandbyGb:F1} GB",
                 Risk: RiskLevel.Low,
-                ConfirmationDetail: $"A lista de memória standby ({memory.StandbyGb:F2} GB) será esvaziada via API nativa do Windows. O sistema recompõe o cache automaticamente conforme necessário."));
+                ConfirmationDetail: $"A memória em standby ({memory.StandbyGb:F2} GB) será liberada. O Windows recompõe o cache automaticamente conforme necessário."));
         }
 
         // 2. Arquivos temporários acumulados (>= 250 MB)

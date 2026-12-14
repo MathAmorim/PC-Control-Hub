@@ -33,7 +33,11 @@ public partial class MainWindow : Window
             Close();
         });
 
-        _viewModel.HotkeyChanged += hotkey => Dispatcher.Invoke(() => _hotkeyService.Register(this, hotkey));
+        _viewModel.HotkeyChanged += hotkey => Dispatcher.Invoke(() =>
+        {
+            if (!_hotkeyService.Register(this, hotkey))
+                _viewModel.ReportError(AppErrorCode.GlobalHotkeyRegisterFailed, $"'{hotkey}' já está em uso.");
+        });
         _viewModel.OverlayPreviewUpdated += (sections, settings) => Dispatcher.Invoke(() => UpdateLiveOverlayPreview(sections, settings));
         _viewModel.ColorPickerOpened += hex => Dispatcher.Invoke(() => ColorPickerControl.SetHex(hex));
         ColorPickerControl.ColorChanged += hex => _viewModel.ApplyPickedColor(hex);
@@ -129,6 +133,10 @@ public partial class MainWindow : Window
         else if (_mouseLockService.LockToElement(MouseTestArea))
         {
             _viewModel.IsMouseLocked = true;
+        }
+        else
+        {
+            _viewModel.ReportError(AppErrorCode.MouseLockFailed);
         }
     }
 

@@ -24,7 +24,8 @@ public static class OverlayRenderBuilder
         double? gpuVramUsedGb,
         double? gpuVramTotalGb,
         double? gpuVramPercent,
-        MemorySnapshot memory)
+        MemorySnapshot memory,
+        bool useZeroFpsPlaceholder = false)
     {
         var sections = new List<OverlaySectionRenderData>();
         var order = settings.SectionOrder is { Count: > 0 }
@@ -36,7 +37,7 @@ public static class OverlayRenderBuilder
             switch (sectionId)
             {
                 case OverlaySectionId.Fps when settings.ShowFps:
-                    sections.Add(BuildFpsSection(settings, frameStats));
+                    sections.Add(BuildFpsSection(settings, frameStats, useZeroFpsPlaceholder));
                     break;
                 case OverlaySectionId.Cpu when settings.ShowCpu:
                     sections.Add(BuildCpuSection(settings, cpuLoad, cpuPeakLoad, cpuTemp, cpuClockGhz, cpuPeakClockGhz));
@@ -53,22 +54,26 @@ public static class OverlayRenderBuilder
         return sections;
     }
 
-    private static OverlaySectionRenderData BuildFpsSection(OverlaySettings s, FrameMetricsSnapshot? f)
+    private static OverlaySectionRenderData BuildFpsSection(OverlaySettings s, FrameMetricsSnapshot? f, bool useZeroFpsPlaceholder)
     {
+        var effective = f ?? (useZeroFpsPlaceholder
+            ? new FrameMetricsSnapshot(0, Fps: 0, FrameTimeMs: 0, Low1Fps: 0, MinFps: 0, MaxFps: 0)
+            : null);
+
         var parts = new List<string>();
-        if (f == null)
+        if (effective == null)
         {
             parts.Add("—");
         }
         else
         {
-            parts.Add(f.Fps.ToString("F0", CultureInfo.InvariantCulture));
+            parts.Add(effective.Fps.ToString("F0", CultureInfo.InvariantCulture));
             if (s.ShowLow1Fps)
-                parts.Add($"1%:{f.Low1Fps:F0}");
+                parts.Add($"1%:{effective.Low1Fps:F0}");
             if (s.ShowMinMaxFps)
-                parts.Add($"↓{f.MinFps:F0} ↑{f.MaxFps:F0}");
+                parts.Add($"↓{effective.MinFps:F0} ↑{effective.MaxFps:F0}");
             if (s.ShowFrametime)
-                parts.Add($"{f.FrameTimeMs.ToString("F1", CultureInfo.InvariantCulture)}ms");
+                parts.Add($"{effective.FrameTimeMs.ToString("F1", CultureInfo.InvariantCulture)}ms");
         }
 
         return new OverlaySectionRenderData(OverlaySectionId.Fps, "FPS", s.FpsColorHex, string.Join(" ", parts));
@@ -125,6 +130,11 @@ public static class OverlayRenderBuilder
                 if (vramPercent.HasValue)
                     parts.Add($"VRAM {vramPercent.Value:F0}%");
             }
+            else if (s.VramDisplayUnit == OverlayMemoryUnit.UsedGigabytes)
+            {
+                if (vramUsedGb.HasValue)
+                    parts.Add($"{vramUsedGb.Value.ToString("F1", CultureInfo.InvariantCulture)} GB");
+            }
             else if (vramUsedGb.HasValue && vramTotalGb.HasValue && vramTotalGb.Value > 0)
             {
                 parts.Add($"{vramUsedGb.Value.ToString("F1", CultureInfo.InvariantCulture)}/{vramTotalGb.Value.ToString("F1", CultureInfo.InvariantCulture)} GB");
@@ -149,6 +159,10 @@ public static class OverlayRenderBuilder
         else if (s.RamDisplayUnit == OverlayMemoryUnit.Percent)
         {
             text = $"{mem.UsedPercent:F0}%";
+        }
+        else if (s.RamDisplayUnit == OverlayMemoryUnit.UsedGigabytes)
+        {
+            text = $"{mem.UsedGb.ToString("F1", CultureInfo.InvariantCulture)} GB";
         }
         else
         {

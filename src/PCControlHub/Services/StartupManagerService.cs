@@ -65,7 +65,7 @@ public sealed class StartupManagerService
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, $"Erro ao alterar inicialização de '{item.Name}': {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.StartupEntryToggleFailed, ex.Message), AppErrorCatalog.GetCodeString(AppErrorCode.StartupEntryToggleFailed));
         }
     }
 
@@ -76,7 +76,7 @@ public sealed class StartupManagerService
             using var backupKey = Registry.CurrentUser.OpenSubKey(BackupSubKey, writable: true);
             string? stored = backupKey?.GetValue(name)?.ToString();
             if (string.IsNullOrWhiteSpace(stored))
-                return new CommandExecutionResult(-1, false, $"Backup de inicialização para '{name}' não encontrado.");
+                return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.StartupEntryToggleFailed, $"Backup de '{name}' não encontrado."), AppErrorCatalog.GetCodeString(AppErrorCode.StartupEntryToggleFailed));
 
             string[] parts = stored.Split('|', 2);
             string hive = parts.Length == 2 ? parts[0] : "HKCU";
@@ -96,7 +96,7 @@ public sealed class StartupManagerService
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, $"Erro ao restaurar '{name}': {ex.Message}");
+            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.StartupEntryToggleFailed, ex.Message), AppErrorCatalog.GetCodeString(AppErrorCode.StartupEntryToggleFailed));
         }
     }
 

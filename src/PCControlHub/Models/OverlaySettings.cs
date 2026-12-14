@@ -8,8 +8,9 @@ public enum OverlayLayoutMode
 
 public enum OverlayMemoryUnit
 {
-    Gigabytes,
-    Percent
+    Gigabytes = 0,
+    Percent = 1,
+    UsedGigabytes = 2
 }
 
 public enum OverlaySectionId

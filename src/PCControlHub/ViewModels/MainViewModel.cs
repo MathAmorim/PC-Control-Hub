@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private OverlayWindow? _overlayWindow;
     private readonly DispatcherTimer _sensorTimer;
     private readonly DispatcherTimer _gameTimer;
+    private readonly DispatcherTimer _noticeTimer;
     private CancellationTokenSource? _pingCts;
     private CancellationTokenSource? _speedCts;
 
@@ -101,6 +102,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _busyMessage = string.Empty;
     [ObservableProperty] private string _noticeMessage = string.Empty;
     [ObservableProperty] private bool _hasNotice;
+    [ObservableProperty] private bool _noticeIsError;
 
     [ObservableProperty] private bool _showPawnIOBanner;
     [ObservableProperty] private bool _isModalOpen;
@@ -164,7 +166,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _minimizeToTrayOnClose;
     [ObservableProperty] private bool _startMinimizedToTray;
-    [ObservableProperty] private bool _isWeeklyReviewEnabled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WeeklyReviewStatusText))]
+    private bool _isWeeklyReviewEnabled;
+
+    public string WeeklyReviewStatusText => IsWeeklyReviewEnabled
+        ? "Revisão semanal: Ativa (Domingos às 10:00)"
+        : "Revisão semanal: Desativada";
 
     // Overlay (Persistente)
     [ObservableProperty]
@@ -263,6 +271,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.0) };
         _gameTimer.Tick += async (_, _) => await EvaluateGamesTickAsync();
+
+        _noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.5) };
+        _noticeTimer.Tick += (_, _) => DismissNotice();
     }
 
     private void LoadSettingsIntoProperties()
@@ -301,10 +312,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OverlayShowGpuLoad = ov.ShowGpuLoad;
             OverlayShowGpuTemp = ov.ShowGpuTemp;
             OverlayShowGpuVram = ov.ShowGpuVram;
-            OverlayVramUnitIndex = ov.VramDisplayUnit == OverlayMemoryUnit.Percent ? 1 : 0;
+            OverlayVramUnitIndex = MemoryUnitToIndex(ov.VramDisplayUnit);
 
             OverlayShowRam = ov.ShowRam;
-            OverlayRamUnitIndex = ov.RamDisplayUnit == OverlayMemoryUnit.Percent ? 1 : 0;
+            OverlayRamUnitIndex = MemoryUnitToIndex(ov.RamDisplayUnit);
 
             OverlayFpsColorHex = ov.FpsColorHex;
             OverlayCpuColorHex = ov.CpuColorHex;
@@ -321,8 +332,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         finally
         {
             _loadingSettings = false;
+            NotifyOverlayDependencyProperties();
         }
     }
+
+    public bool OverlayCanToggleCpuPeakLoad => OverlayShowCpu && OverlayShowCpuLoad;
+    public bool OverlayCanToggleCpuPeakClock => OverlayShowCpu && OverlayShowCpuClock;
+    public bool OverlayCanToggleGpuVramUnit => OverlayShowGpu && OverlayShowGpuVram;
+
+    private void NotifyOverlayDependencyProperties()
+    {
+        OnPropertyChanged(nameof(OverlayCanToggleCpuPeakLoad));
+        OnPropertyChanged(nameof(OverlayCanToggleCpuPeakClock));
+        OnPropertyChanged(nameof(OverlayCanToggleGpuVramUnit));
+    }
+
+    private static int MemoryUnitToIndex(OverlayMemoryUnit unit) => unit switch
+    {
+        OverlayMemoryUnit.UsedGigabytes => 1,
+        OverlayMemoryUnit.Percent => 2,
+        _ => 0
+    };
+
+    private static OverlayMemoryUnit IndexToMemoryUnit(int index) => index switch
+    {
+        1 => OverlayMemoryUnit.UsedGigabytes,
+        2 => OverlayMemoryUnit.Percent,
+        _ => OverlayMemoryUnit.Gigabytes
+    };
 
     private OverlaySettings BuildOverlaySettingsFromProperties() => new()
     {
@@ -349,9 +386,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowGpuLoad = OverlayShowGpuLoad,
         ShowGpuTemp = OverlayShowGpuTemp,
         ShowGpuVram = OverlayShowGpuVram,
-        VramDisplayUnit = OverlayVramUnitIndex == 1 ? OverlayMemoryUnit.Percent : OverlayMemoryUnit.Gigabytes,
+        VramDisplayUnit = IndexToMemoryUnit(OverlayVramUnitIndex),
         ShowRam = OverlayShowRam,
-        RamDisplayUnit = OverlayRamUnitIndex == 1 ? OverlayMemoryUnit.Percent : OverlayMemoryUnit.Gigabytes,
+        RamDisplayUnit = IndexToMemoryUnit(OverlayRamUnitIndex),
         FpsColorHex = OverlayFpsColorHex,
         CpuColorHex = OverlayCpuColorHex,
         GpuColorHex = OverlayGpuColorHex,
@@ -390,15 +427,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedPageIndexChanged(int value)
     {
+        DismissNotice();
+
         (CurrentPageTitle, CurrentPageSubtitle) = value switch
         {
             0 => ("Painel", "Visão geral da saúde e desempenho do sistema"),
             1 => ("Hardware Monitor", "Sensores em tempo real e especificações do PC"),
             2 => ("Otimizar", "Memória RAM, perfis de jogos, manutenção, debloat e energia"),
-            3 => ("Instalar Apps", "Instalação em lote via winget"),
-            4 => ("Overlay", "Configuração em tempo real estilo MSI Afterburner"),
+            3 => ("Instalar Apps", "Instalação em lote de aplicativos"),
+            4 => ("Overlay", "Personalize métricas, aparência e posição na tela"),
             5 => ("Ferramentas & Testes", "Diagnósticos de monitor, mouse, rede e velocidade"),
-            6 => ("Configurações & Logs", "Sistema, bandeja, atualizações e histórico auditável"),
+            6 => ("Configurações & Logs", "Sistema, bandeja, atualizações e histórico"),
             _ => ("Painel", "Visão geral do sistema")
         };
 
@@ -467,16 +506,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnOverlayShowLow1FpsChanged(bool value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayShowMinMaxFpsChanged(bool value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayShowFrametimeChanged(bool value) => SaveOverlaySettingsAndRefresh();
-    partial void OnOverlayShowCpuChanged(bool value) => SaveOverlaySettingsAndRefresh();
-    partial void OnOverlayShowCpuLoadChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuChanged(bool value)
+    {
+        OnPropertyChanged(nameof(OverlayCanToggleCpuPeakLoad));
+        OnPropertyChanged(nameof(OverlayCanToggleCpuPeakClock));
+        SaveOverlaySettingsAndRefresh();
+    }
+    partial void OnOverlayShowCpuLoadChanged(bool value)
+    {
+        OnPropertyChanged(nameof(OverlayCanToggleCpuPeakLoad));
+        SaveOverlaySettingsAndRefresh();
+    }
     partial void OnOverlayShowCpuPeakLoadChanged(bool value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayShowCpuTempChanged(bool value) => SaveOverlaySettingsAndRefresh();
-    partial void OnOverlayShowCpuClockChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuClockChanged(bool value)
+    {
+        OnPropertyChanged(nameof(OverlayCanToggleCpuPeakClock));
+        SaveOverlaySettingsAndRefresh();
+    }
     partial void OnOverlayShowCpuPeakClockChanged(bool value) => SaveOverlaySettingsAndRefresh();
-    partial void OnOverlayShowGpuChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowGpuChanged(bool value)
+    {
+        OnPropertyChanged(nameof(OverlayCanToggleGpuVramUnit));
+        SaveOverlaySettingsAndRefresh();
+    }
     partial void OnOverlayShowGpuLoadChanged(bool value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayShowGpuTempChanged(bool value) => SaveOverlaySettingsAndRefresh();
-    partial void OnOverlayShowGpuVramChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowGpuVramChanged(bool value)
+    {
+        OnPropertyChanged(nameof(OverlayCanToggleGpuVramUnit));
+        SaveOverlaySettingsAndRefresh();
+    }
     partial void OnOverlayVramUnitIndexChanged(int value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayShowRamChanged(bool value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayRamUnitIndexChanged(int value) => SaveOverlaySettingsAndRefresh();
@@ -650,11 +710,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void RefreshOverlayAndPreview()
     {
-        var effectiveSettings = _activeGameOverlayOverride ?? BuildOverlaySettingsFromProperties();
+        var previewSettings = BuildOverlaySettingsFromProperties();
+        var effectiveSettings = _activeGameOverlayOverride ?? previewSettings;
         var frameStats = _frameMonitorService.IsRunning ? _frameMonitorService.GetForegroundStats() : null;
 
-        var sections = OverlayRenderBuilder.Build(
-            effectiveSettings,
+        if (IsOverlayEnabled && _overlayWindow != null)
+        {
+            if (frameStats != null)
+            {
+                var liveSections = OverlayRenderBuilder.Build(
+                    effectiveSettings,
+                    frameStats,
+                    CpuCard.PrimaryValue,
+                    _sensorService.CpuPeakLoad,
+                    CpuCard.TemperatureCelsius,
+                    _sensorService.CpuClockGhz,
+                    _sensorService.CpuPeakClockGhz,
+                    GpuCard.PrimaryValue,
+                    GpuCard.TemperatureCelsius,
+                    _sensorService.GpuVramUsedGb,
+                    _sensorService.GpuVramTotalGb,
+                    _sensorService.GpuVramPercent,
+                    MemorySnapshot,
+                    useZeroFpsPlaceholder: false);
+
+                _overlayWindow.Render(liveSections, effectiveSettings, frameStats.WindowBounds);
+                if (!_overlayWindow.IsVisible)
+                    _overlayWindow.Show();
+            }
+            else if (_overlayWindow.IsVisible)
+            {
+                _overlayWindow.Hide();
+            }
+        }
+
+        var previewSections = OverlayRenderBuilder.Build(
+            previewSettings,
             frameStats,
             CpuCard.PrimaryValue,
             _sensorService.CpuPeakLoad,
@@ -666,23 +757,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _sensorService.GpuVramUsedGb,
             _sensorService.GpuVramTotalGb,
             _sensorService.GpuVramPercent,
-            MemorySnapshot);
+            MemorySnapshot,
+            useZeroFpsPlaceholder: true);
 
-        if (IsOverlayEnabled && _overlayWindow != null)
-        {
-            if (frameStats != null)
-            {
-                _overlayWindow.Render(sections, effectiveSettings, frameStats.WindowBounds);
-                if (!_overlayWindow.IsVisible)
-                    _overlayWindow.Show();
-            }
-            else if (_overlayWindow.IsVisible)
-            {
-                _overlayWindow.Hide();
-            }
-        }
-
-        OverlayPreviewUpdated?.Invoke(sections, BuildOverlaySettingsFromProperties());
+        OverlayPreviewUpdated?.Invoke(previewSections, previewSettings);
     }
 
     [RelayCommand]
@@ -900,12 +978,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OpenConfirmationModal(
             "Limpar memória em standby",
-            $"A lista de memória standby ({MemorySnapshot.StandbyGb:F2} GB) será liberada via NtSetSystemInformation sem encerrar aplicativos.",
+            $"A memória em standby ({MemorySnapshot.StandbyGb:F2} GB) será liberada sem encerrar seus aplicativos.",
             RiskLevel.Low,
             async () =>
             {
                 var res = await _memoryService.PurgeStandbyListAsync();
-                ShowNotice(res.Message);
+                ShowNotice(res.Message, !res.Success);
                 await RefreshSystemSnapshotAsync();
             });
     }
@@ -979,20 +1057,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void RequestRunSfc()
     {
         OpenConfirmationModal(
-            "Verificar arquivos do sistema (SFC)",
-            "Executa 'sfc /scannow' para verificar e reparar arquivos protegidos do Windows. Pode levar alguns minutos.",
+            "Verificar arquivos do sistema",
+            "Verifica e repara arquivos protegidos do Windows. Pode levar alguns minutos.",
             RiskLevel.Medium,
-            () => RunMaintenanceCommandInternalAsync("sfc.exe", "/scannow", "Verificação SFC (/scannow)"));
+            () => RunMaintenanceCommandInternalAsync("sfc.exe", "/scannow", "Verificação de arquivos do sistema"));
     }
 
     [RelayCommand]
     private void RequestRunDism()
     {
         OpenConfirmationModal(
-            "Reparar imagem do Windows (DISM)",
-            "Executa 'DISM /Online /Cleanup-Image /RestoreHealth' para restaurar a integridade da imagem do sistema.",
+            "Reparar imagem do Windows",
+            "Restaura a integridade da imagem do sistema operacional. Pode levar alguns minutos.",
             RiskLevel.Advanced,
-            () => RunMaintenanceCommandInternalAsync("dism.exe", "/Online /Cleanup-Image /RestoreHealth", "Reparo DISM (/RestoreHealth)"));
+            () => RunMaintenanceCommandInternalAsync("dism.exe", "/Online /Cleanup-Image /RestoreHealth", "Reparo da imagem do Windows"));
     }
 
     [RelayCommand]
@@ -1000,7 +1078,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OpenConfirmationModal(
             "Limpar cache DNS",
-            "Executa 'ipconfig /flushdns' para renovar a tabela de resolução de nomes local.",
+            "Renova o cache local de resolução de endereços DNS.",
             RiskLevel.Low,
             () => RunMaintenanceCommandInternalAsync("ipconfig.exe", "/flushdns", "Limpeza de cache DNS"));
     }
@@ -1230,12 +1308,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         OpenConfirmationModal(
             "Instalar driver opcional PawnIO",
-            "Sensores avançados da CPU/placa-mãe exigem o driver PawnIO. Com sua permissão, o aplicativo executará a instalação via winget (Namazso.PawnIO).",
+            "Sensores avançados de temperatura e frequência exigem o driver PawnIO. Deseja permitir a instalação agora?",
             RiskLevel.Medium,
             async () =>
             {
                 var res = await _dependencyManager.InstallPawnIOWithConsentAsync();
-                ShowNotice(res.Summary);
+                ShowNotice(res.Summary, !res.Success);
                 if (res.Success)
                 {
                     ShowPawnIOBanner = false;
@@ -1324,8 +1402,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         if (dlg.ShowDialog() != true) return;
 
-        ProfileExportService.ExportToFile(dlg.FileName, _settings, GameProfiles);
-        ShowNotice($"Configurações exportadas para {dlg.FileName}.");
+        try
+        {
+            ProfileExportService.ExportToFile(dlg.FileName, _settings, GameProfiles);
+            ShowNotice($"Configurações exportadas para {dlg.FileName}.");
+        }
+        catch (Exception ex)
+        {
+            ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, ex.Message), isError: true);
+        }
     }
 
     [RelayCommand]
@@ -1341,7 +1426,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var bundle = ProfileExportService.ImportFromFile(dlg.FileName);
         if (bundle == null)
         {
-            ShowNotice("Arquivo JSON inválido ou incompatível.");
+            ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, "Arquivo JSON inválido ou incompatível."), isError: true);
             return;
         }
 
@@ -1437,8 +1522,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void DismissNotice()
     {
+        _noticeTimer.Stop();
         HasNotice = false;
+        NoticeIsError = false;
         NoticeMessage = string.Empty;
+    }
+
+    public void ReportError(AppErrorCode code, string? detail = null)
+        => ShowNotice(AppErrorCatalog.FormatMessage(code, detail), isError: true);
+
+    private void ShowNotice(string message, bool isError = false)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+
+        bool detectedError = isError || message.StartsWith("[PCH-", StringComparison.OrdinalIgnoreCase);
+        NoticeIsError = detectedError;
+        NoticeMessage = message;
+        HasNotice = true;
+
+        _noticeTimer.Stop();
+        _noticeTimer.Interval = TimeSpan.FromSeconds(detectedError ? 7.0 : 4.5);
+        _noticeTimer.Start();
     }
 
     private async Task RunMaintenanceCommandInternalAsync(string exe, string args, string title)
@@ -1479,12 +1583,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IsModalOpen = true;
     }
 
-    private void ShowNotice(string message)
-    {
-        NoticeMessage = message;
-        HasNotice = !string.IsNullOrWhiteSpace(message);
-    }
-
     private void ReloadAuditLogs()
     {
         AuditLogs.Clear();
@@ -1512,6 +1610,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _speedCts?.Cancel();
         _sensorTimer.Stop();
         _gameTimer.Stop();
+        _noticeTimer.Stop();
         _overlayWindow?.Close();
         _frameMonitorService.Dispose();
         _sensorService.Dispose();

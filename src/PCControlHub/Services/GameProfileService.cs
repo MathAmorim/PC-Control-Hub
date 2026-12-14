@@ -25,10 +25,10 @@ public sealed class GameProfileService
         _memoryService = memoryService;
         _maintenanceService = maintenanceService;
 
-        string root = baseDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PCControlHub");
+        string root = baseDirectory ?? AppPaths.DataDirectory;
         Directory.CreateDirectory(root);
+        if (baseDirectory == null)
+            AppPaths.MigrateLegacyFileIfNeeded(root, "game-profiles.json");
         _profilesPath = Path.Combine(root, "game-profiles.json");
     }
 

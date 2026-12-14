@@ -84,7 +84,25 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.1.0-beta.1", AppInfo.Version);
+        Assert.Equal("1.1.0-beta.2", AppInfo.Version);
+    }
+
+    [Fact]
+    public void AppErrorCatalog_CoversEveryErrorCodeWithUniqueFormattedIds()
+    {
+        var allEnumValues = Enum.GetValues<AppErrorCode>();
+        var seenCodes = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var code in allEnumValues)
+        {
+            var desc = AppErrorCatalog.Get(code);
+            Assert.Matches(@"^PCH-\d{4}$", desc.Code);
+            Assert.True(seenCodes.Add(desc.Code), $"Código duplicado: {desc.Code}");
+
+            string formatted = AppErrorCatalog.FormatMessage(code, "detalhe");
+            Assert.StartsWith($"[{desc.Code}]", formatted);
+            Assert.Contains("detalhe", formatted);
+        }
     }
 
     [Fact]
@@ -129,6 +147,56 @@ public sealed class CoreServicesTests
         Assert.DoesNotContain("ms", sections[0].ValueSummary);
         Assert.Contains("VRAM 25%", sections[2].ValueSummary);
         Assert.Contains("12.0/16.0 GB", sections[3].ValueSummary);
+    }
+
+    [Fact]
+    public void OverlayRenderBuilder_UsesZeroFpsPlaceholderOnlyWhenRequested()
+    {
+        var settings = new OverlaySettings
+        {
+            ShowFps = true,
+            ShowLow1Fps = true,
+            ShowMinMaxFps = true,
+            ShowFrametime = true,
+            ShowCpu = false,
+            ShowGpu = false,
+            ShowRam = false
+        };
+        var mem = new MemorySnapshot(0, 0, 0, 0);
+
+        var live = OverlayRenderBuilder.Build(settings, null, 0, 0, null, null, null, 0, null, null, null, null, mem, useZeroFpsPlaceholder: false);
+        var preview = OverlayRenderBuilder.Build(settings, null, 0, 0, null, null, null, 0, null, null, null, null, mem, useZeroFpsPlaceholder: true);
+
+        Assert.Equal("—", live[0].ValueSummary);
+        Assert.Equal("0 1%:0 ↓0 ↑0 0.0ms", preview[0].ValueSummary);
+    }
+
+    [Fact]
+    public void OverlayRenderBuilder_SupportsUsedGigabytesUnitWithoutTotal()
+    {
+        var settings = new OverlaySettings
+        {
+            ShowFps = false,
+            ShowCpu = false,
+            ShowGpu = true,
+            ShowGpuLoad = false,
+            ShowGpuTemp = true,
+            ShowGpuVram = true,
+            VramDisplayUnit = OverlayMemoryUnit.UsedGigabytes,
+            ShowRam = true,
+            RamDisplayUnit = OverlayMemoryUnit.UsedGigabytes
+        };
+        var mem = new MemorySnapshot(
+            TotalBytes: 16UL * 1024 * 1024 * 1024,
+            AvailableBytes: 4UL * 1024 * 1024 * 1024,
+            UsedBytes: 12UL * 1024 * 1024 * 1024,
+            StandbyBytes: 0);
+
+        var sections = OverlayRenderBuilder.Build(settings, null, 0, 0, null, null, null, 0, 67, 1.8, 4.0, 45, mem);
+
+        Assert.Equal(2, sections.Count);
+        Assert.Equal("67°C 1.8 GB", sections[0].ValueSummary);
+        Assert.Equal("12.0 GB", sections[1].ValueSummary);
     }
 
     [Fact]

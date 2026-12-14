@@ -29,26 +29,4 @@ public static class AppPaths
             return dir;
         }
     }
-
-    public static void MigrateLegacyFileIfNeeded(string targetDirectory, string fileName)
-    {
-        try
-        {
-            string targetFile = Path.Combine(targetDirectory, fileName);
-            if (File.Exists(targetFile))
-                return;
-
-            string legacyFile = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PCControlHub",
-                fileName);
-
-            if (File.Exists(legacyFile))
-                File.Copy(legacyFile, targetFile, overwrite: false);
-        }
-        catch
-        {
-            // Migração oportunista: ignora se a pasta legada não for acessível
-        }
-    }
 }

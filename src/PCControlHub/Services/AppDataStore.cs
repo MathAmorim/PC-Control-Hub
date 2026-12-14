@@ -111,29 +111,17 @@ public sealed class AppDataStore
 {
     public const string VaultFileName = "data.pch";
 
-    private static readonly string[] LegacyJsonFiles =
-    {
-        "settings.json",
-        "game-profiles.json",
-        "installed-apps.json",
-        "audit-logs.json"
-    };
-
     private readonly string _rootDirectory;
     private readonly string _vaultPath;
-    private readonly bool _allowLegacyLocalAppDataFallback;
     private readonly object _sync = new();
 
     public string VaultPath => _vaultPath;
 
     public AppDataStore(string? baseDirectory = null)
     {
-        _allowLegacyLocalAppDataFallback = baseDirectory == null;
         _rootDirectory = baseDirectory ?? AppPaths.DataDirectory;
         Directory.CreateDirectory(_rootDirectory);
         _vaultPath = Path.Combine(_rootDirectory, VaultFileName);
-
-        MigrateLegacyJsonFilesIfNeeded();
     }
 
     public T Read<T>(Func<AppDataVault, T> reader)
@@ -178,93 +166,5 @@ public sealed class AppDataStore
         string tempPath = _vaultPath + ".tmp";
         File.WriteAllBytes(tempPath, encoded);
         File.Move(tempPath, _vaultPath, overwrite: true);
-    }
-
-    private void MigrateLegacyJsonFilesIfNeeded()
-    {
-        lock (_sync)
-        {
-            if (File.Exists(_vaultPath))
-                return;
-
-            var vault = new AppDataVault();
-            bool migratedAny = false;
-
-            if (TryReadLegacyJson<AppSettingsData>("settings.json", out var settings) && settings != null)
-            {
-                vault.Settings = settings;
-                migratedAny = true;
-            }
-
-            if (TryReadLegacyJson<List<GameProfile>>("game-profiles.json", out var profiles) && profiles != null)
-            {
-                vault.GameProfiles = profiles;
-                migratedAny = true;
-            }
-
-            if (TryReadLegacyJson<List<InstalledAppRecord>>("installed-apps.json", out var installed) && installed != null)
-            {
-                vault.InstalledApps = installed;
-                migratedAny = true;
-            }
-
-            if (TryReadLegacyJson<List<AuditLogEntry>>("audit-logs.json", out var logs) && logs != null)
-            {
-                vault.AuditLogs = logs;
-                migratedAny = true;
-            }
-
-            if (!migratedAny)
-                return;
-
-            SaveVaultInternal(vault);
-
-            // Remove os arquivos JSON legados após a migração bem-sucedida para data.pch
-            foreach (string fileName in LegacyJsonFiles)
-            {
-                try
-                {
-                    string path = Path.Combine(_rootDirectory, fileName);
-                    if (File.Exists(path))
-                        File.Delete(path);
-                }
-                catch
-                {
-                    // Ignora se algum arquivo legado estiver bloqueado
-                }
-            }
-        }
-    }
-
-    private bool TryReadLegacyJson<T>(string fileName, out T? result)
-    {
-        result = default;
-        var candidates = new List<string> { Path.Combine(_rootDirectory, fileName) };
-
-        if (_allowLegacyLocalAppDataFallback)
-        {
-            candidates.Add(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PCControlHub",
-                fileName));
-        }
-
-        foreach (string path in candidates)
-        {
-            if (!File.Exists(path)) continue;
-            try
-            {
-                string json = File.ReadAllText(path);
-                result = JsonSerializer.Deserialize<T>(json);
-                if (result != null)
-                    return true;
-            }
-            catch
-            {
-                // Continua tentando o próximo candidato
-            }
-        }
-
-        return false;
     }
 }

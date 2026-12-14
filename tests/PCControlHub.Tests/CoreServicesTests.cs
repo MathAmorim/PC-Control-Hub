@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.2.0-beta.1", AppInfo.Version);
+        Assert.Equal("1.2.0", AppInfo.Version);
     }
 
     [Fact]
@@ -546,29 +546,35 @@ public sealed class CoreServicesTests
     }
 
     [Fact]
-    public void AppDataStore_MigratesAndDeletesLegacyJsonFiles()
+    public void AppDataStore_PersistsUnifiedPchVaultAndIgnoresLegacyJsonFiles()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "pch-migrate-" + Guid.NewGuid().ToString("N"));
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-vault-" + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(tempDir);
+            // Arquivos JSON legados não devem ser carregados
             File.WriteAllText(Path.Combine(tempDir, "settings.json"), "{\"MinimizeToTrayOnClose\":false}");
-            File.WriteAllText(Path.Combine(tempDir, "game-profiles.json"), "[{\"Name\":\"CS2\",\"ExecutableName\":\"cs2.exe\"}]");
-            File.WriteAllText(Path.Combine(tempDir, "installed-apps.json"), "[{\"Id\":\"Git.Git\",\"Name\":\"Git\",\"IsFromDefaultCatalog\":true}]");
-            File.WriteAllText(Path.Combine(tempDir, "audit-logs.json"), "[{\"Category\":\"Teste\",\"Action\":\"Migrado\"}]");
 
             var store = new AppDataStore(tempDir);
+            Assert.True(store.Read(v => v.Settings.MinimizeToTrayOnClose));
 
-            Assert.True(File.Exists(Path.Combine(tempDir, AppDataStore.VaultFileName)));
-            Assert.False(File.Exists(Path.Combine(tempDir, "settings.json")));
-            Assert.False(File.Exists(Path.Combine(tempDir, "game-profiles.json")));
-            Assert.False(File.Exists(Path.Combine(tempDir, "installed-apps.json")));
-            Assert.False(File.Exists(Path.Combine(tempDir, "audit-logs.json")));
+            store.Update(v =>
+            {
+                v.Settings.MinimizeToTrayOnClose = false;
+                v.GameProfiles.Add(new GameProfile { Name = "CS2", ExecutableName = "cs2.exe" });
+                v.InstalledApps.Add(new InstalledAppRecord { Id = "Git.Git", Name = "Git", IsFromDefaultCatalog = true });
+                v.IgnoredUpdateAppIds.Add("Discord.Discord");
+            });
 
-            Assert.False(store.Read(v => v.Settings.MinimizeToTrayOnClose));
-            Assert.Single(store.Read(v => v.GameProfiles));
-            Assert.Single(store.Read(v => v.InstalledApps));
-            Assert.Single(store.Read(v => v.AuditLogs));
+            string vaultPath = Path.Combine(tempDir, AppDataStore.VaultFileName);
+            Assert.True(File.Exists(vaultPath));
+            Assert.True(PchFileCodec.HasValidHeader(File.ReadAllBytes(vaultPath)));
+
+            var reloaded = new AppDataStore(tempDir);
+            Assert.False(reloaded.Read(v => v.Settings.MinimizeToTrayOnClose));
+            Assert.Single(reloaded.Read(v => v.GameProfiles));
+            Assert.Single(reloaded.Read(v => v.InstalledApps));
+            Assert.Contains("Discord.Discord", reloaded.Read(v => v.IgnoredUpdateAppIds));
         }
         finally
         {

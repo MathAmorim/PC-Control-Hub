@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using PCControlHub.Models;
@@ -16,6 +19,13 @@ public partial class App : Application
 
         try
         {
+            if (!IsRunningAsAdministrator() && !e.Args.Any(a => string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
+            {
+                RelaunchElevated(e.Args);
+                Shutdown(0);
+                return;
+            }
+
             if (e.Args.Any(a => string.Equals(a, "--scheduled-cleanup", StringComparison.OrdinalIgnoreCase)))
             {
                 await RunScheduledCleanupAsync();
@@ -42,6 +52,44 @@ public partial class App : Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
+    private static bool IsRunningAsAdministrator()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(identity);
+            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void RelaunchElevated(string[] args)
+    {
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath)) return;
+
+        string forwardedArgs = string.Join(" ", args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+        var psi = new ProcessStartInfo
+        {
+            FileName = exePath,
+            Arguments = forwardedArgs,
+            UseShellExecute = true,
+            Verb = "runas"
+        };
+
+        try
+        {
+            Process.Start(psi);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // Usuário cancelou o prompt do UAC: encerra silenciosamente
+        }
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

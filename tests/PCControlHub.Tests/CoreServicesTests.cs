@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.1.0", AppInfo.Version);
+        Assert.Equal("1.1.1-beta.1", AppInfo.Version);
     }
 
     [Fact]
@@ -103,6 +103,17 @@ public sealed class CoreServicesTests
             Assert.StartsWith($"[{desc.Code}]", formatted);
             Assert.Contains("detalhe", formatted);
         }
+    }
+
+    [Fact]
+    public void AutoStartService_BuildsQuotedRunCommandWithOptionalMinimizedFlag()
+    {
+        Assert.Equal(
+            "\"C:\\Program Files\\PCControlHub\\PCControlHub.exe\"",
+            AutoStartService.BuildRunCommand(@"C:\Program Files\PCControlHub\PCControlHub.exe", startMinimized: false));
+        Assert.Equal(
+            "\"C:\\Program Files\\PCControlHub\\PCControlHub.exe\" --minimized",
+            AutoStartService.BuildRunCommand(@"C:\Program Files\PCControlHub\PCControlHub.exe", startMinimized: true));
     }
 
     [Fact]

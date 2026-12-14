@@ -1,38 +1,36 @@
 using System.IO;
-using System.Text.Json;
 using PCControlHub.Models;
 
 namespace PCControlHub.Services;
 
 public sealed class AuditLoggerService
 {
-    private readonly string _auditFilePath;
+    private readonly AppDataStore _store;
     private readonly string _textLogPath;
     private readonly object _sync = new();
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public event Action? LogsChanged;
 
-    public AuditLoggerService(string? baseDirectory = null)
+    public AuditLoggerService(AppDataStore store, string? baseDirectory = null)
     {
+        _store = store;
         string root = baseDirectory ?? AppPaths.DataDirectory;
-
-        Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(root, "logs"));
-        if (baseDirectory == null)
-            AppPaths.MigrateLegacyFileIfNeeded(root, "audit-logs.json");
-
-        _auditFilePath = Path.Combine(root, "audit-logs.json");
         _textLogPath = Path.Combine(root, "logs", "app.log");
+    }
+
+    public AuditLoggerService(string? baseDirectory = null)
+        : this(new AppDataStore(baseDirectory), baseDirectory)
+    {
     }
 
     public IReadOnlyList<AuditLogEntry> GetEntries()
     {
         lock (_sync)
         {
-            return LoadInternal()
+            return _store.Read(vault => (vault.AuditLogs ?? new List<AuditLogEntry>())
                 .OrderByDescending(e => e.Timestamp)
-                .ToList();
+                .ToList());
         }
     }
 
@@ -55,9 +53,11 @@ public sealed class AuditLoggerService
 
         lock (_sync)
         {
-            var entries = LoadInternal();
-            entries.Insert(0, entry);
-            SaveInternal(entries);
+            _store.Update(vault =>
+            {
+                vault.AuditLogs ??= new List<AuditLogEntry>();
+                vault.AuditLogs.Insert(0, entry);
+            });
             AppendTextLog($"[{entry.Category}] {entry.Action} | Prev={previousValue ?? "-"} | New={newValue ?? "-"}");
         }
 
@@ -69,13 +69,17 @@ public sealed class AuditLoggerService
     {
         lock (_sync)
         {
-            var entries = LoadInternal();
-            var target = entries.FirstOrDefault(e => e.Id == entryId);
-            if (target == null) return;
+            AuditLogEntry? reverted = null;
+            _store.Update(vault =>
+            {
+                var target = vault.AuditLogs?.FirstOrDefault(e => e.Id == entryId);
+                if (target == null) return;
+                target.IsReverted = true;
+                reverted = target;
+            });
 
-            target.IsReverted = true;
-            SaveInternal(entries);
-            AppendTextLog($"[REVERT] Ação '{target.Action}' ({target.Id}) revertida para '{target.PreviousValue}'.");
+            if (reverted != null)
+                AppendTextLog($"[REVERT] Ação '{reverted.Action}' ({reverted.Id}) revertida para '{reverted.PreviousValue}'.");
         }
 
         LogsChanged?.Invoke();
@@ -87,28 +91,6 @@ public sealed class AuditLoggerService
         {
             AppendTextLog($"[DIAG] {message}");
         }
-    }
-
-    private List<AuditLogEntry> LoadInternal()
-    {
-        if (!File.Exists(_auditFilePath))
-            return new List<AuditLogEntry>();
-
-        try
-        {
-            string json = File.ReadAllText(_auditFilePath);
-            return JsonSerializer.Deserialize<List<AuditLogEntry>>(json) ?? new List<AuditLogEntry>();
-        }
-        catch
-        {
-            return new List<AuditLogEntry>();
-        }
-    }
-
-    private void SaveInternal(List<AuditLogEntry> entries)
-    {
-        string json = JsonSerializer.Serialize(entries, JsonOptions);
-        File.WriteAllText(_auditFilePath, json);
     }
 
     private void AppendTextLog(string line)

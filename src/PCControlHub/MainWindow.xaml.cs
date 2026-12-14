@@ -43,6 +43,16 @@ public partial class MainWindow : Window
         });
         _viewModel.OverlayPreviewUpdated += (sections, settings) => Dispatcher.Invoke(() => UpdateLiveOverlayPreview(sections, settings));
         _viewModel.ColorPickerOpened += hex => Dispatcher.Invoke(() => ColorPickerControl.SetHex(hex));
+        _viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(MainViewModel.SelectedPageIndex) && _viewModel.SelectedPageIndex == 3)
+                NavAppsBtn.IsChecked = true;
+            else if (args.PropertyName == nameof(MainViewModel.SelectedAppsTabIndex))
+            {
+                if (_viewModel.SelectedAppsTabIndex == 0) AppsCatalogTab.IsChecked = true;
+                else if (_viewModel.SelectedAppsTabIndex == 1) AppsInstalledTab.IsChecked = true;
+            }
+        };
         ColorPickerControl.ColorChanged += hex => _viewModel.ApplyPickedColor(hex);
 
         SourceInitialized += (_, _) =>
@@ -136,6 +146,20 @@ public partial class MainWindow : Window
         if (_viewModel == null) return;
         if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int index))
             _viewModel.SelectedSettingsTabIndex = index;
+    }
+
+    private void OnAppsTabChecked(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel == null) return;
+        if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int index))
+            _viewModel.SelectedAppsTabIndex = index;
+    }
+
+    private void OnInstalledAppsFilterChecked(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel == null) return;
+        if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int filter))
+            _viewModel.SelectedInstalledAppsFilter = filter;
     }
 
     private void OnMouseTestAreaMove(object sender, MouseEventArgs e) => _viewModel.OnTestMouseMove();

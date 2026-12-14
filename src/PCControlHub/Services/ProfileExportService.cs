@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text.Json;
 using PCControlHub.Models;
 
 namespace PCControlHub.Services;
@@ -10,47 +9,51 @@ public sealed class ExportedConfigBundle
     public DateTimeOffset ExportedAt { get; set; } = DateTimeOffset.Now;
     public AppSettingsData Settings { get; set; } = new();
     public List<GameProfile> GameProfiles { get; set; } = new();
+    public List<InstalledAppRecord> InstalledApps { get; set; } = new();
+    public List<string> IgnoredUpdateAppIds { get; set; } = new();
 }
 
 public sealed class ProfileExportService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
-    public static string SerializeBundle(AppSettingsData settings, IEnumerable<GameProfile> profiles)
+    public static byte[] EncodeBundle(
+        AppSettingsData settings,
+        IEnumerable<GameProfile> profiles,
+        IEnumerable<InstalledAppRecord>? installedApps = null,
+        IEnumerable<string>? ignoredUpdateAppIds = null)
     {
         var bundle = new ExportedConfigBundle
         {
             AppVersion = AppInfo.Version,
             ExportedAt = DateTimeOffset.Now,
             Settings = settings,
-            GameProfiles = profiles.ToList()
+            GameProfiles = profiles.ToList(),
+            InstalledApps = installedApps?.ToList() ?? new List<InstalledAppRecord>(),
+            IgnoredUpdateAppIds = ignoredUpdateAppIds?.Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new List<string>()
         };
-        return JsonSerializer.Serialize(bundle, JsonOptions);
+        return PchFileCodec.Encode(bundle);
     }
 
-    public static ExportedConfigBundle? DeserializeBundle(string json)
+    public static ExportedConfigBundle? DecodeBundle(byte[] data)
     {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try
-        {
-            return JsonSerializer.Deserialize<ExportedConfigBundle>(json);
-        }
-        catch
-        {
-            return null;
-        }
+        if (data == null || data.Length == 0) return null;
+        return PchFileCodec.Decode<ExportedConfigBundle>(data);
     }
 
-    public static void ExportToFile(string filePath, AppSettingsData settings, IEnumerable<GameProfile> profiles)
+    public static void ExportToFile(
+        string filePath,
+        AppSettingsData settings,
+        IEnumerable<GameProfile> profiles,
+        IEnumerable<InstalledAppRecord>? installedApps = null,
+        IEnumerable<string>? ignoredUpdateAppIds = null)
     {
-        string json = SerializeBundle(settings, profiles);
-        File.WriteAllText(filePath, json);
+        byte[] bytes = EncodeBundle(settings, profiles, installedApps, ignoredUpdateAppIds);
+        File.WriteAllBytes(filePath, bytes);
     }
 
     public static ExportedConfigBundle? ImportFromFile(string filePath)
     {
         if (!File.Exists(filePath)) return null;
-        string json = File.ReadAllText(filePath);
-        return DeserializeBundle(json);
+        byte[] bytes = File.ReadAllBytes(filePath);
+        return DecodeBundle(bytes);
     }
 }

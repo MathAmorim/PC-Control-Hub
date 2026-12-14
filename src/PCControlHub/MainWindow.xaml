@@ -51,7 +51,7 @@
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="2" Checked="OnNavChecked">
                         <TextBlock Text="Otimizar" />
                     </RadioButton>
-                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="3" Checked="OnNavChecked">
+                    <RadioButton x:Name="NavAppsBtn" Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="3" Checked="OnNavChecked">
                         <TextBlock Text="Instalar Apps" />
                     </RadioButton>
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="4" Checked="OnNavChecked">
@@ -219,6 +219,28 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+                        </Border>
+
+                        <!-- Alerta da Revisão Semanal (apps com atualização disponível) -->
+                        <Border Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBorderBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="18,14" Margin="0,0,0,18"
+                                Visibility="{Binding HasWeeklyUpdatesBanner, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="Ver atualizações"
+                                            Padding="14,8" MinHeight="34" Margin="0,0,8,0"
+                                            Command="{Binding OpenWeeklyAppUpdatesCommand}" />
+                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Dispensar"
+                                            Padding="12,8" MinHeight="34"
+                                            Command="{Binding DismissWeeklyUpdatesBannerCommand}" />
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding WeeklyUpdatesBannerTitle}" FontSize="13.5" FontWeight="SemiBold"
+                                               Foreground="{StaticResource AccentBrush}" />
+                                    <TextBlock Text="{Binding WeeklyUpdatesBannerDetail}" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
                         </Border>
 
                         <TextBlock Text="Telemetria em tempo real" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12" />
@@ -809,65 +831,242 @@
                             </Style>
                         </StackPanel.Style>
 
-                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,16">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Instalar selecionados"
-                                        Command="{Binding RequestInstallSelectedPackagesCommand}" />
-                                <StackPanel>
-                                    <TextBlock Text="Instalação em lote de aplicativos" FontSize="15.5" FontWeight="SemiBold" />
-                                    <TextBlock Text="{Binding WingetProgressText, TargetNullValue='Selecione os aplicativos desejados abaixo.'}"
-                                               Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </DockPanel>
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,20">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="AppsCatalogTab" Style="{StaticResource SubTabStyle}" GroupName="AppsTabs" IsChecked="True" Tag="0"
+                                             Checked="OnAppsTabChecked" Content="Catálogo" />
+                                <RadioButton x:Name="AppsInstalledTab" Style="{StaticResource SubTabStyle}" GroupName="AppsTabs" Tag="1"
+                                             Checked="OnAppsTabChecked" Content="{Binding InstalledAppsTabHeader}" />
+                            </StackPanel>
                         </Border>
 
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0" Text="{Binding PackageSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                     KeyDown="OnPackageSearchKeyDown"
-                                     Padding="12,10"
-                                     Background="{StaticResource PanelBgBrush}" Foreground="{StaticResource InkBrush}"
-                                     BorderBrush="{StaticResource LineBrush}" />
-                            <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Buscar no winget"
-                                    Command="{Binding SearchWingetCommand}" Margin="10,0,0,0" />
-                            <Button Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Content="Catálogo padrão"
-                                    Visibility="{Binding IsWingetSearchActive, Converter={StaticResource BoolToVis}}"
-                                    Command="{Binding ResetPackageCatalogCommand}" Margin="8,0,0,0" />
-                        </Grid>
+                        <!-- Sub-aba 0: Catálogo & Busca -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedAppsTabIndex}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
 
-                        <ItemsControl ItemsSource="{Binding FilteredPackages}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="3" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{StaticResource PanelCardStyle}" Padding="16" Margin="0,0,12,12">
-                                        <DockPanel>
-                                            <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                                            <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource RaisedBgBrush}"
-                                                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,12,0">
-                                                <TextBlock Text="{Binding Monogram}" FontFamily="{StaticResource MonoFont}" FontSize="16"
-                                                           Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
-                                                    <Run Text="{Binding Category, Mode=OneWay}" />
-                                                    <Run Text=" · " />
-                                                    <Run Text="{Binding StatusText, Mode=OneWay}" />
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,16">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Instalar selecionados"
+                                            Command="{Binding RequestInstallSelectedPackagesCommand}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Instalação em lote de aplicativos" FontSize="15.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding WingetProgressText, TargetNullValue='Selecione os aplicativos desejados abaixo.'}"
+                                                   Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" Text="{Binding PackageSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         KeyDown="OnPackageSearchKeyDown"
+                                         Padding="12,10"
+                                         Background="{StaticResource PanelBgBrush}" Foreground="{StaticResource InkBrush}"
+                                         BorderBrush="{StaticResource LineBrush}" />
+                                <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Buscar no winget"
+                                        Command="{Binding SearchWingetCommand}" Margin="10,0,0,0" />
+                                <Button Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Content="Catálogo padrão"
+                                        Visibility="{Binding IsWingetSearchActive, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding ResetPackageCatalogCommand}" Margin="8,0,0,0" />
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding FilteredPackages}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="3" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource PanelCardStyle}" Padding="16" Margin="0,0,12,12">
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Right" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource RaisedBgBrush}"
+                                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding Monogram}" FontFamily="{StaticResource MonoFont}" FontSize="16"
+                                                               Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+                                                        <Run Text="{Binding Category, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding StatusText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Sub-aba 1: Histórico de Instalados & Atualizações -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedAppsTabIndex}" Value="1">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,14">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Recarregar"
+                                                Command="{Binding RefreshInstalledAppsListCommand}" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Buscar atualizações"
+                                                Command="{Binding CheckInstalledAppsUpdatesCommand}" Margin="0,0,10,0" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Atualizar selecionados"
+                                                Command="{Binding RequestUpgradeSelectedAppsCommand}"
+                                                IsEnabled="{Binding HasAvailableAppUpdates}" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Aplicativos instalados" FontSize="15.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding InstalledAppsStatusText}"
+                                                   Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                                    <RadioButton Style="{StaticResource SubTabStyle}" GroupName="InstalledAppsFilter" IsChecked="True" Tag="0"
+                                                 Checked="OnInstalledAppsFilterChecked" Content="Todos" Padding="12,8" />
+                                    <RadioButton Style="{StaticResource SubTabStyle}" GroupName="InstalledAppsFilter" Tag="1"
+                                                 Checked="OnInstalledAppsFilterChecked" Content="Pelo PC Control Hub" Padding="12,8" />
+                                    <RadioButton Style="{StaticResource SubTabStyle}" GroupName="InstalledAppsFilter" Tag="2"
+                                                 Checked="OnInstalledAppsFilterChecked" Content="No sistema" Padding="12,8" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" Text="{Binding InstalledAppsSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="12,9"
+                                         Background="{StaticResource PanelBgBrush}" Foreground="{StaticResource InkBrush}"
+                                         BorderBrush="{StaticResource LineBrush}" />
+                            </Grid>
+
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="28"
+                                    Visibility="{Binding IsInstalledAppHistoryEmpty, Converter={StaticResource BoolToVis}}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="Nenhum aplicativo encontrado" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Altere o filtro acima, clique em Recarregar ou instale aplicativos pela aba Catálogo."
+                                               Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,6,0,0"
+                                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="480" />
+                                </StackPanel>
+                            </Border>
+
+                            <ItemsControl ItemsSource="{Binding InstalledAppHistory}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource PanelCardStyle}" Padding="16,12" Margin="0,0,0,10">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                    <Border CornerRadius="6" Padding="10,5" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="{StaticResource RaisedBgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+                                                                <Setter Property="BorderThickness" Value="1" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding ShowUpdateAvailableHighlight}" Value="True">
+                                                                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsUpdateIgnored}" Value="True">
+                                                                        <Setter Property="Background" Value="{StaticResource WarningSoftBrush}" />
+                                                                        <Setter Property="BorderBrush" Value="{StaticResource WarningBorderBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding VersionBadgeText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding ShowUpdateAvailableHighlight}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsUpdateIgnored}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+
+                                                    <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                              Visibility="{Binding CanSelectForBatchUpdate, Converter={StaticResource BoolToVis}}" />
+
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Atualizar"
+                                                            Padding="11,6" MinHeight="32" Margin="0,0,6,0"
+                                                            Visibility="{Binding HasUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.RequestUpgradeSingleAppCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="{Binding IgnoreButtonText}"
+                                                            Padding="10,6" MinHeight="32" Margin="0,0,6,0"
+                                                            ToolTip="Ignorar ou reativar avisos de atualização para este aplicativo"
+                                                            Command="{Binding DataContext.ToggleIgnoreAppUpdateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Reinstalar"
+                                                            Padding="10,6" MinHeight="32" Margin="0,0,6,0"
+                                                            Command="{Binding DataContext.RequestReinstallAppCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Remover"
+                                                            Padding="10,6" MinHeight="32" ToolTip="Remover do histórico"
+                                                            Visibility="{Binding IsInstalledByApp, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.RemoveInstalledAppHistoryItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+
+                                                <Border Width="40" Height="40" CornerRadius="8" Background="{StaticResource RaisedBgBrush}"
+                                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,12,0">
+                                                    <TextBlock Text="{Binding Monogram}" FontFamily="{StaticResource MonoFont}" FontSize="16"
+                                                               Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" />
+                                                        <Border Background="{StaticResource RaisedBgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                                                BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding OriginLabel}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding FormattedSubtitle}" FontSize="11.5" Foreground="{StaticResource MutedBrush}"
+                                                               Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
 
                     <!-- ==================== PÁGINA 4: OVERLAY (DEDICADA) ==================== -->
@@ -1325,8 +1524,8 @@
                                         <DockPanel>
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Alternar Revisão Semanal" Command="{Binding ToggleWeeklyReviewCommand}" Margin="0,0,8,0" />
-                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exportar JSON" Command="{Binding ExportProfilesCommand}" Margin="0,0,8,0" />
-                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Importar JSON" Command="{Binding ImportProfilesCommand}" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exportar backup" Command="{Binding ExportProfilesCommand}" Margin="0,0,8,0" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Importar backup" Command="{Binding ImportProfilesCommand}" />
                                             </StackPanel>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="Automação &amp; Backup de Perfis" FontWeight="SemiBold" />

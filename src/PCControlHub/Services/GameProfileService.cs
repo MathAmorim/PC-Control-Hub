@@ -1,58 +1,36 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
 using PCControlHub.Models;
 
 namespace PCControlHub.Services;
 
 public sealed class GameProfileService
 {
-    private readonly string _profilesPath;
+    private readonly AppDataStore _store;
     private readonly AuditLoggerService _logger;
     private readonly MemoryService _memoryService;
     private readonly MaintenanceService _maintenanceService;
     private readonly HashSet<int> _appliedPids = new();
     private readonly Dictionary<string, Guid?> _previousPowerPlanByProfile = new();
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public GameProfileService(
         AuditLoggerService logger,
         MemoryService memoryService,
         MaintenanceService maintenanceService,
+        AppDataStore? store = null,
         string? baseDirectory = null)
     {
         _logger = logger;
         _memoryService = memoryService;
         _maintenanceService = maintenanceService;
-
-        string root = baseDirectory ?? AppPaths.DataDirectory;
-        Directory.CreateDirectory(root);
-        if (baseDirectory == null)
-            AppPaths.MigrateLegacyFileIfNeeded(root, "game-profiles.json");
-        _profilesPath = Path.Combine(root, "game-profiles.json");
+        _store = store ?? new AppDataStore(baseDirectory);
     }
 
-    public List<GameProfile> LoadProfiles()
-    {
-        if (!File.Exists(_profilesPath))
-            return new List<GameProfile>();
+    public List<GameProfile> LoadProfiles() =>
+        _store.Read(vault => vault.GameProfiles ?? new List<GameProfile>());
 
-        try
-        {
-            string json = File.ReadAllText(_profilesPath);
-            return JsonSerializer.Deserialize<List<GameProfile>>(json) ?? new List<GameProfile>();
-        }
-        catch
-        {
-            return new List<GameProfile>();
-        }
-    }
-
-    public void SaveProfiles(IEnumerable<GameProfile> profiles)
-    {
-        string json = JsonSerializer.Serialize(profiles.ToList(), JsonOptions);
-        File.WriteAllText(_profilesPath, json);
-    }
+    public void SaveProfiles(IEnumerable<GameProfile> profiles) =>
+        _store.Update(vault => vault.GameProfiles = profiles.ToList());
 
     public static long BuildAffinityMask(IEnumerable<int> selectedCores, int totalLogicalCores)
     {

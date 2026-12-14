@@ -11,6 +11,7 @@ namespace PCControlHub.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
+    private readonly AppDataStore _dataStore;
     private readonly AuditLoggerService _auditLogger;
     private readonly SystemInfoService _systemInfoService;
     private readonly DependencyManagerService _dependencyManager;
@@ -45,6 +46,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _overlayAutoEnabledByGame;
     private OverlaySettings? _activeGameOverlayOverride;
     private List<CatalogPackageItem> _allPackages = new();
+    private List<InstalledAppHistoryItem> _allInstalledApps = new();
     private bool _loadingSettings;
 
     public event Action<string>? HotkeyChanged;
@@ -69,6 +71,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<SystemTweakItem> SystemTweaks { get; } = new();
     public ObservableCollection<BloatwareAppItem> BloatwareApps { get; } = new();
     public ObservableCollection<CatalogPackageItem> FilteredPackages { get; } = new();
+    public ObservableCollection<InstalledAppHistoryItem> InstalledAppHistory { get; } = new();
     public ObservableCollection<OverlaySectionId> OverlaySectionOrder { get; } = new();
 
     public IReadOnlyList<string> AvailableHotkeys { get; } = new[] { "Alt+O", "F9", "F10", "F11", "Ctrl+Shift+O" };
@@ -79,6 +82,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private int _selectedPageIndex;
     [ObservableProperty] private int _selectedOptimizeTabIndex;
+    [ObservableProperty] private int _selectedAppsTabIndex;
     [ObservableProperty] private int _selectedSettingsTabIndex;
     [ObservableProperty] private string _currentPageTitle = "Painel";
     [ObservableProperty] private string _currentPageSubtitle = "Visão geral do sistema";
@@ -132,6 +136,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _packageSearchQuery = string.Empty;
     [ObservableProperty] private string _wingetProgressText = string.Empty;
     [ObservableProperty] private bool _isWingetSearchActive;
+    [ObservableProperty] private string _installedAppsStatusText = "Nenhum aplicativo instalado por aqui ainda.";
+    [ObservableProperty] private bool _hasAvailableAppUpdates;
+    [ObservableProperty] private int _selectedInstalledAppsFilter;
+    [ObservableProperty] private string _installedAppsSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsInstalledAppHistoryEmpty))]
+    private bool _hasInstalledAppHistory;
+
+    public bool IsInstalledAppHistoryEmpty => !HasInstalledAppHistory;
+    public string InstalledAppsTabHeader => _allInstalledApps.Count > 0
+        ? $"Instalados ({_allInstalledApps.Count})"
+        : "Instalados";
+
+    // Alerta do Check-up Semanal no Painel
+    [ObservableProperty] private bool _hasWeeklyUpdatesBanner;
+    [ObservableProperty] private string _weeklyUpdatesBannerTitle = string.Empty;
+    [ObservableProperty] private string _weeklyUpdatesBannerDetail = string.Empty;
 
     // Testes Integrados
     [ObservableProperty]
@@ -247,7 +269,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public MainViewModel()
     {
-        _auditLogger = new AuditLoggerService();
+        _dataStore = new AppDataStore();
+        _auditLogger = new AuditLoggerService(_dataStore);
         _systemInfoService = new SystemInfoService();
         _dependencyManager = new DependencyManagerService(_auditLogger);
         _memoryService = new MemoryService(_auditLogger);
@@ -257,12 +280,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _healthScoreService = new HealthScoreService();
         _maintenanceService = new MaintenanceService(_auditLogger);
         _updateService = new UpdateService();
-        _settingsService = new AppSettingsService();
+        _settingsService = new AppSettingsService(_dataStore);
         _settings = _settingsService.Load();
-        _gameProfileService = new GameProfileService(_auditLogger, _memoryService, _maintenanceService);
+        _gameProfileService = new GameProfileService(_auditLogger, _memoryService, _maintenanceService, _dataStore);
         _startupManagerService = new StartupManagerService(_auditLogger);
         _debloatService = new DebloatAndTweakService(_auditLogger);
-        _packageCatalogService = new PackageCatalogService(_auditLogger);
+        _packageCatalogService = new PackageCatalogService(_auditLogger, _dataStore);
         _mouseTestService = new MouseTestService();
         _networkService = new NetworkDiagnosticsService();
         _frameMonitorService = new FrameMonitorService();
@@ -271,6 +294,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _autoStartService = new AutoStartService(_auditLogger);
 
         LoadSettingsIntoProperties();
+        ReloadInstalledAppHistory();
+        LoadWeeklyCheckupBanner();
 
         _auditLogger.LogsChanged += () => System.Windows.Application.Current?.Dispatcher.Invoke(ReloadAuditLogs);
 
@@ -686,6 +711,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _settings.Overlay = new OverlaySettings();
                 _settingsService.Save(_settings);
                 LoadSettingsIntoProperties();
+        ReloadInstalledAppHistory();
                 _sensorTimer.Interval = TimeSpan.FromMilliseconds(_settings.Overlay.RefreshIntervalMs);
                 HotkeyChanged?.Invoke(_settings.Overlay.HotkeyName);
                 RefreshOverlayAndPreview();
@@ -805,8 +831,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var startupTask = _startupManagerService.GetStartupEntriesAsync();
         var bloatTask = _debloatService.ScanInstalledBloatwareAsync();
         var pkgTask = _packageCatalogService.LoadCatalogWithStatusAsync();
+        var installedAppsTask = _packageCatalogService.LoadAllInstalledAppsAsync();
 
-        await Task.WhenAll(startupTask, bloatTask, pkgTask);
+        await Task.WhenAll(startupTask, bloatTask, pkgTask, installedAppsTask);
 
         StartupEntries.Clear();
         foreach (var item in await startupTask)
@@ -818,6 +845,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _allPackages = (await pkgTask).ToList();
         ApplyPackageFilter();
+
+        MergeIntoAllInstalledApps(await installedAppsTask);
     }
 
     private void ApplyPackageFilter()
@@ -896,6 +925,332 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         PackageSearchQuery = string.Empty;
         WingetProgressText = string.Empty;
         ApplyPackageFilter();
+    }
+
+    partial void OnSelectedInstalledAppsFilterChanged(int value) => ApplyInstalledAppsFilter();
+
+    partial void OnInstalledAppsSearchQueryChanged(string value) => ApplyInstalledAppsFilter();
+
+    private void ReloadInstalledAppHistory()
+    {
+        MergeIntoAllInstalledApps(_packageCatalogService.GetHistoryItems(), keepExistingExternal: true);
+    }
+
+    private void MergeIntoAllInstalledApps(List<InstalledAppHistoryItem> freshList, bool keepExistingExternal = false)
+    {
+        var previousStates = _allInstalledApps.ToDictionary(
+            i => i.Id,
+            i => (i.HasUpdateAvailable, i.AvailableVersion, i.InstalledVersion, i.StatusText, i.IsSelected, i.IsStillInstalled),
+            StringComparer.OrdinalIgnoreCase);
+
+        var combined = new List<InstalledAppHistoryItem>(freshList);
+        if (keepExistingExternal)
+        {
+            var freshIds = new HashSet<string>(freshList.Select(f => f.Id), StringComparer.OrdinalIgnoreCase);
+            foreach (var ext in _allInstalledApps.Where(a => !a.IsInstalledByApp && !freshIds.Contains(a.Id)))
+                combined.Add(ext);
+        }
+
+        foreach (var item in combined)
+        {
+            if (previousStates.TryGetValue(item.Id, out var prev))
+            {
+                item.HasUpdateAvailable = prev.HasUpdateAvailable;
+                item.AvailableVersion = prev.AvailableVersion;
+                if (item.InstalledVersion == "—" && prev.InstalledVersion != "—")
+                    item.InstalledVersion = prev.InstalledVersion;
+                if (prev.HasUpdateAvailable)
+                {
+                    item.StatusText = item.IsUpdateIgnored ? "Ignorado" : prev.StatusText;
+                    item.IsSelected = !item.IsUpdateIgnored && prev.IsSelected;
+                }
+                item.IsStillInstalled = prev.IsStillInstalled;
+            }
+        }
+
+        _allInstalledApps = combined;
+        ApplyInstalledAppsFilter();
+        UpdateInstalledHistorySummary();
+    }
+
+    private void ApplyInstalledAppsFilter()
+    {
+        InstalledAppHistory.Clear();
+        string q = InstalledAppsSearchQuery.Trim();
+
+        IEnumerable<InstalledAppHistoryItem> query = _allInstalledApps;
+        if (SelectedInstalledAppsFilter == 1)
+            query = query.Where(i => i.IsInstalledByApp);
+        else if (SelectedInstalledAppsFilter == 2)
+            query = query.Where(i => !i.IsInstalledByApp);
+
+        if (!string.IsNullOrEmpty(q))
+        {
+            query = query.Where(i =>
+                i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                i.Id.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        query = query
+            .OrderByDescending(i => i.HasUpdateAvailable && !i.IsUpdateIgnored)
+            .ThenByDescending(i => i.HasUpdateAvailable && i.IsUpdateIgnored)
+            .ThenByDescending(i => i.IsInstalledByApp)
+            .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in query)
+            InstalledAppHistory.Add(item);
+
+        HasInstalledAppHistory = InstalledAppHistory.Count > 0;
+        OnPropertyChanged(nameof(InstalledAppsTabHeader));
+    }
+
+    private void UpdateInstalledHistorySummary(string? customStatus = null)
+    {
+        HasInstalledAppHistory = InstalledAppHistory.Count > 0;
+        HasAvailableAppUpdates = _allInstalledApps.Any(i => i.CanSelectForBatchUpdate);
+        OnPropertyChanged(nameof(InstalledAppsTabHeader));
+
+        if (!string.IsNullOrWhiteSpace(customStatus))
+        {
+            InstalledAppsStatusText = customStatus;
+            return;
+        }
+
+        if (_allInstalledApps.Count == 0)
+        {
+            InstalledAppsStatusText = "Nenhum aplicativo encontrado.";
+            return;
+        }
+
+        int byApp = _allInstalledApps.Count(i => i.IsInstalledByApp);
+        int external = _allInstalledApps.Count - byApp;
+        int updates = _allInstalledApps.Count(i => i.HasUpdateAvailable && !i.IsUpdateIgnored);
+        int ignored = _allInstalledApps.Count(i => i.HasUpdateAvailable && i.IsUpdateIgnored);
+
+        if (updates > 0 || ignored > 0)
+        {
+            string part = updates > 0
+                ? $"{updates} atualização(ões) disponível(is)"
+                : "Nenhuma atualização ativa";
+            if (ignored > 0)
+                part += $" · {ignored} ignorado(s)";
+            InstalledAppsStatusText = $"{_allInstalledApps.Count} aplicativo(s) · {part}.";
+            return;
+        }
+
+        InstalledAppsStatusText = $"{_allInstalledApps.Count} aplicativo(s) ({byApp} pelo PC Control Hub · {external} no sistema).";
+    }
+
+    [RelayCommand]
+    private async Task RefreshInstalledAppsListAsync()
+    {
+        IsBusy = true;
+        BusyMessage = "Carregando aplicativos instalados...";
+        try
+        {
+            var all = await _packageCatalogService.LoadAllInstalledAppsAsync();
+            MergeIntoAllInstalledApps(all);
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyMessage = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckInstalledAppsUpdatesAsync()
+    {
+        IsBusy = true;
+        BusyMessage = "Buscando atualizações dos aplicativos instalados...";
+        InstalledAppsStatusText = "Verificando atualizações...";
+        try
+        {
+            if (_allInstalledApps.Count == 0)
+                MergeIntoAllInstalledApps(await _packageCatalogService.LoadAllInstalledAppsAsync());
+
+            if (_allInstalledApps.Count == 0)
+            {
+                ShowNotice("Nenhum aplicativo encontrado para verificar.");
+                return;
+            }
+
+            var (updatesAvailable, ignoredUpdates, checkedCount) = await _packageCatalogService.CheckHistoryUpdatesAsync(_allInstalledApps);
+            string summary;
+            if (updatesAvailable > 0)
+            {
+                summary = ignoredUpdates > 0
+                    ? $"{updatesAvailable} atualização(ões) encontrada(s) ({ignoredUpdates} ignorada(s)) entre {checkedCount} aplicativo(s)."
+                    : $"{updatesAvailable} atualização(ões) encontrada(s) entre {checkedCount} aplicativo(s).";
+            }
+            else if (ignoredUpdates > 0)
+            {
+                summary = $"Nenhuma atualização pendente ({ignoredUpdates} atualização(ões) ignorada(s)).";
+            }
+            else
+            {
+                summary = $"Todos os {checkedCount} aplicativo(s) verificados estão atualizados.";
+            }
+
+            ApplyInstalledAppsFilter();
+            UpdateInstalledHistorySummary(summary);
+            ShowNotice(summary);
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyMessage = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private void RequestUpgradeSelectedApps()
+    {
+        var selected = _allInstalledApps.Where(i => i.CanSelectForBatchUpdate && i.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            ShowNotice("Selecione ao menos um aplicativo com atualização disponível.");
+            return;
+        }
+
+        string names = string.Join(", ", selected.Select(s => s.Name));
+        OpenConfirmationModal(
+            $"Atualizar {selected.Count} aplicativo(s)",
+            $"Aplicativos selecionados: {names}. A atualização será silenciosa com aceitação automática dos termos.",
+            RiskLevel.Low,
+            async () =>
+            {
+                var (ok, fail) = await _packageCatalogService.UpgradePackagesAsync(
+                    selected,
+                    msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => InstalledAppsStatusText = msg));
+
+                UpdateInstalledHistorySummary();
+                ShowNotice($"Atualização concluída: {ok} atualizado(s), {fail} falha(s).");
+            });
+    }
+
+    [RelayCommand]
+    private void RequestUpgradeSingleApp(InstalledAppHistoryItem? item)
+    {
+        if (item == null || !item.HasUpdateAvailable)
+            return;
+
+        OpenConfirmationModal(
+            $"Atualizar {item.Name}",
+            $"Atualizar {item.Name} de {item.InstalledVersion} para {item.AvailableVersion}. A atualização será silenciosa.",
+            RiskLevel.Low,
+            async () =>
+            {
+                var (ok, fail) = await _packageCatalogService.UpgradePackagesAsync(
+                    new[] { item },
+                    msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => InstalledAppsStatusText = msg));
+
+                UpdateInstalledHistorySummary();
+                ShowNotice(ok > 0
+                    ? $"{item.Name} atualizado com sucesso."
+                    : $"Não foi possível atualizar {item.Name}.");
+            });
+    }
+
+    [RelayCommand]
+    private void RequestReinstallApp(InstalledAppHistoryItem? item)
+    {
+        if (item == null) return;
+
+        OpenConfirmationModal(
+            $"Reinstalar {item.Name}",
+            $"Forçar a reinstalação silenciosa de {item.Name} ({item.Id}) com aceitação automática dos termos.",
+            RiskLevel.Low,
+            async () =>
+            {
+                bool ok = await _packageCatalogService.ReinstallPackageAsync(
+                    item,
+                    msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => InstalledAppsStatusText = msg));
+
+                if (ok)
+                    ReloadInstalledAppHistory();
+                UpdateInstalledHistorySummary();
+                ShowNotice(ok
+                    ? $"{item.Name} reinstalado com sucesso."
+                    : $"Não foi possível reinstalar {item.Name}.");
+            });
+    }
+
+    [RelayCommand]
+    private void ToggleIgnoreAppUpdate(InstalledAppHistoryItem? item)
+    {
+        if (item == null) return;
+
+        bool nextIgnored = !item.IsUpdateIgnored;
+        _packageCatalogService.SetUpdateIgnored(item.Id, nextIgnored);
+        item.IsUpdateIgnored = nextIgnored;
+
+        if (nextIgnored)
+        {
+            item.IsSelected = false;
+            item.StatusText = "Ignorado";
+            ShowNotice($"Atualizações de {item.Name} ignoradas.");
+        }
+        else
+        {
+            item.StatusText = item.HasUpdateAvailable ? "Atualização disponível" : "Instalado";
+            if (item.HasUpdateAvailable)
+                item.IsSelected = true;
+            ShowNotice($"Atualizações de {item.Name} reativadas.");
+        }
+
+        UpdateInstalledHistorySummary();
+    }
+
+    [RelayCommand]
+    private void RemoveInstalledAppHistoryItem(InstalledAppHistoryItem? item)
+    {
+        if (item == null || !item.IsInstalledByApp) return;
+        _packageCatalogService.RemoveFromHistory(item.Id);
+        _allInstalledApps.Remove(item);
+        InstalledAppHistory.Remove(item);
+        UpdateInstalledHistorySummary();
+        ShowNotice($"{item.Name} removido do histórico.");
+    }
+
+    private void LoadWeeklyCheckupBanner()
+    {
+        var summary = _dataStore.Read(vault => vault.LastWeeklyCheckup);
+        if (summary == null || summary.IsDismissed || summary.PendingUpdatesCount <= 0)
+        {
+            HasWeeklyUpdatesBanner = false;
+            return;
+        }
+
+        string preview = summary.PendingUpdateNames.Count > 0
+            ? string.Join(", ", summary.PendingUpdateNames.Take(4))
+            : "Consulte a aba Instalar Apps";
+        if (summary.PendingUpdatesCount > summary.PendingUpdateNames.Count && summary.PendingUpdateNames.Count > 0)
+            preview += $" e mais {summary.PendingUpdatesCount - summary.PendingUpdateNames.Count}";
+
+        WeeklyUpdatesBannerTitle = $"Revisão semanal: {summary.PendingUpdatesCount} aplicativo(s) com atualização disponível";
+        WeeklyUpdatesBannerDetail = $"Verificado em {summary.CheckedAt.LocalDateTime:dd/MM/yyyy HH:mm} · {preview}.";
+        HasWeeklyUpdatesBanner = true;
+    }
+
+    [RelayCommand]
+    private async Task OpenWeeklyAppUpdatesAsync()
+    {
+        DismissWeeklyUpdatesBanner();
+        SelectedPageIndex = 3;
+        SelectedAppsTabIndex = 1;
+        await CheckInstalledAppsUpdatesAsync();
+    }
+
+    [RelayCommand]
+    private void DismissWeeklyUpdatesBanner()
+    {
+        HasWeeklyUpdatesBanner = false;
+        _dataStore.Update(vault =>
+        {
+            if (vault.LastWeeklyCheckup != null)
+                vault.LastWeeklyCheckup.IsDismissed = true;
+        });
     }
 
     private void EvaluateHealth()
@@ -1185,6 +1540,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => WingetProgressText = msg));
 
                 WingetProgressText = string.Empty;
+                ReloadInstalledAppHistory();
                 ShowNotice($"Instalação concluída: {ok} instalado(s), {fail} falha(s).");
             });
     }
@@ -1416,14 +1772,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "Exportar configurações e perfis",
-            Filter = "JSON (*.json)|*.json",
-            FileName = $"pc-control-hub-backup-{DateTime.Now:yyyyMMdd}.json"
+            Filter = "Arquivo PC Control Hub (*.pch)|*.pch",
+            FileName = $"PCControlHub-Backup-{DateTime.Now:yyyyMMdd}.pch"
         };
         if (dlg.ShowDialog() != true) return;
 
         try
         {
-            ProfileExportService.ExportToFile(dlg.FileName, _settings, GameProfiles);
+            ProfileExportService.ExportToFile(
+                dlg.FileName,
+                _settings,
+                GameProfiles,
+                _packageCatalogService.LoadInstalledHistory(),
+                _packageCatalogService.GetIgnoredUpdateAppIds());
             ShowNotice($"Configurações exportadas para {dlg.FileName}.");
         }
         catch (Exception ex)
@@ -1438,14 +1799,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Importar configurações e perfis",
-            Filter = "JSON (*.json)|*.json"
+            Filter = "Arquivo PC Control Hub (*.pch)|*.pch"
         };
         if (dlg.ShowDialog() != true) return;
 
         var bundle = ProfileExportService.ImportFromFile(dlg.FileName);
         if (bundle == null)
         {
-            ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, "Arquivo JSON inválido ou incompatível."), isError: true);
+            ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, "Arquivo .pch inválido ou corrompido."), isError: true);
             return;
         }
 
@@ -1454,7 +1815,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.MinimizeToTrayOnClose = bundle.Settings.MinimizeToTrayOnClose;
         _settings.StartMinimizedToTray = bundle.Settings.StartMinimizedToTray;
         _settingsService.Save(_settings);
+
+        if (bundle.InstalledApps.Count > 0)
+            _packageCatalogService.SaveInstalledHistory(bundle.InstalledApps);
+        if (bundle.IgnoredUpdateAppIds.Count > 0)
+            _packageCatalogService.SetIgnoredUpdateAppIds(bundle.IgnoredUpdateAppIds);
+
         LoadSettingsIntoProperties();
+        ReloadInstalledAppHistory();
 
         GameProfiles.Clear();
         foreach (var p in bundle.GameProfiles)

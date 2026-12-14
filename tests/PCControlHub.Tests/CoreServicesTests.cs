@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.1.1", AppInfo.Version);
+        Assert.Equal("1.2.0-beta.1", AppInfo.Version);
     }
 
     [Fact]
@@ -293,18 +293,27 @@ public sealed class CoreServicesTests
     }
 
     [Fact]
-    public void ProfileExportService_RoundTripsBundleJson()
+    public void ProfileExportService_RoundTripsPchBinaryAndRejectsPlainJson()
     {
         var settings = new AppSettingsData { IncludeBetaUpdates = true };
         var profiles = new[] { new GameProfile { Name = "Valorant", ExecutableName = "VALORANT.exe" } };
+        var installed = new[] { new InstalledAppRecord { Id = "Notepad++.Notepad++", Name = "Notepad++" } };
+        var ignored = new[] { "Discord.Discord" };
 
-        string json = ProfileExportService.SerializeBundle(settings, profiles);
-        var restored = ProfileExportService.DeserializeBundle(json);
+        byte[] encoded = ProfileExportService.EncodeBundle(settings, profiles, installed, ignored);
+        Assert.True(PchFileCodec.HasValidHeader(encoded));
 
+        var restored = ProfileExportService.DecodeBundle(encoded);
         Assert.NotNull(restored);
         Assert.True(restored!.Settings.IncludeBetaUpdates);
         Assert.Single(restored.GameProfiles);
         Assert.Equal("Valorant", restored.GameProfiles[0].Name);
+        Assert.Single(restored.InstalledApps);
+        Assert.Contains("Discord.Discord", restored.IgnoredUpdateAppIds);
+
+        // JSON puro deve ser rejeitado (sem compatibilidade legada)
+        byte[] plainJson = System.Text.Encoding.UTF8.GetBytes("{\"AppVersion\":\"1.1.1\"}");
+        Assert.Null(ProfileExportService.DecodeBundle(plainJson));
     }
 
     [Fact]
@@ -375,5 +384,241 @@ public sealed class CoreServicesTests
 
         Assert.Contains("Google.Chrome", ids);
         Assert.Contains("Discord.Discord", ids);
+    }
+
+    [Fact]
+    public void PackageCatalogService_PersistsInstalledHistoryIncludingNonDefaultApps()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-apps-history-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new AuditLoggerService(tempDir);
+            var service = new PackageCatalogService(logger, tempDir);
+
+            service.RecordInstalledPackage(new CatalogPackageItem
+            {
+                Id = "Google.Chrome",
+                Name = "Google Chrome",
+                Category = "Navegadores"
+            });
+            service.RecordInstalledPackage(new CatalogPackageItem
+            {
+                Id = "Notepad++.Notepad++",
+                Name = "Notepad++",
+                Category = "winget"
+            });
+
+            // Reinstalar mesmo pacote não deve duplicar
+            service.RecordInstalledPackage(new CatalogPackageItem
+            {
+                Id = "Notepad++.Notepad++",
+                Name = "Notepad++",
+                Category = "winget"
+            }, installedVersion: "8.7.5");
+
+            var reloaded = new PackageCatalogService(logger, tempDir).GetHistoryItems();
+
+            Assert.Equal(2, reloaded.Count);
+            var notepad = Assert.Single(reloaded, r => r.Id == "Notepad++.Notepad++");
+            Assert.False(notepad.IsFromDefaultCatalog);
+            Assert.Equal("Busca", notepad.OriginLabel);
+            Assert.Equal("8.7.5", notepad.InstalledVersion);
+
+            var chrome = Assert.Single(reloaded, r => r.Id == "Google.Chrome");
+            Assert.True(chrome.IsFromDefaultCatalog);
+            Assert.Equal("Catálogo", chrome.OriginLabel);
+
+            Assert.True(service.RemoveFromHistory("Notepad++.Notepad++"));
+            Assert.Single(service.GetHistoryItems());
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public void PackageCatalogService_SeedsHistoryFromAuditLogWhenHistoryFileMissing()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-apps-seed-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new AuditLoggerService(tempDir);
+            logger.RecordAction("Apps (winget)", "Instalado Notepad++", newValue: "Notepad++.Notepad++");
+            logger.RecordAction("Apps (winget)", "Instalado Git", newValue: "Git.Git");
+
+            var service = new PackageCatalogService(logger, tempDir);
+            var items = service.GetHistoryItems();
+
+            Assert.Equal(2, items.Count);
+            Assert.Contains(items, i => i.Id == "Notepad++.Notepad++" && !i.IsFromDefaultCatalog);
+            Assert.Contains(items, i => i.Id == "Git.Git" && i.IsFromDefaultCatalog);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public void PackageCatalogService_ParsesWingetUpgradeResultsWithAlignedColumnsAndSpinner()
+    {
+        const string sampleUpgrade =
+            "-\r\\\rNome                    ID                          Versão          Disponível    Origem\r\n" +
+            "----------------------------------------------------------------------------------------\r\n" +
+            "Epic Games Launcher     EpicGames.EpicGamesLauncher 0.134.0         1.3.210.0     winget\r\n" +
+            "Rockstar Games Launcher RockstarGames.Launcher      1.0.110.3150    1.0.111.3202  winget\r\n" +
+            "Ubisoft Connect         Ubisoft.Connect             < 175.4.0.13459 175.4.0.13459 winget\r\n" +
+            "3 atualizações disponíveis.\r\n";
+
+        var upgrades = PackageCatalogService.ParseWingetUpgradeResults(sampleUpgrade);
+
+        Assert.Equal(3, upgrades.Count);
+        Assert.Equal("EpicGames.EpicGamesLauncher", upgrades[0].Id);
+        Assert.Equal("0.134.0", upgrades[0].InstalledVersion);
+        Assert.Equal("1.3.210.0", upgrades[0].AvailableVersion);
+
+        Assert.Equal("RockstarGames.Launcher", upgrades[1].Id);
+        Assert.Equal("1.0.111.3202", upgrades[1].AvailableVersion);
+
+        Assert.Equal("Ubisoft.Connect", upgrades[2].Id);
+        Assert.Equal("< 175.4.0.13459", upgrades[2].InstalledVersion);
+        Assert.Equal("175.4.0.13459", upgrades[2].AvailableVersion);
+    }
+
+    [Fact]
+    public void PackageCatalogService_MatchesExactAndTruncatedUpgradeIds()
+    {
+        var upgrades = new[]
+        {
+            new WingetUpgradeEntry("OBS Studio", "OBSProject.OBSStudio", "33.0.1", "33.0.3"),
+            new WingetUpgradeEntry("K-Lite", "CodecGuide.K-LiteCodecPack…", "18.0", "18.5")
+        };
+
+        var exact = PackageCatalogService.MatchUpgradeForPackage("obsproject.obsstudio", upgrades);
+        var truncated = PackageCatalogService.MatchUpgradeForPackage("CodecGuide.K-LiteCodecPack.Standard", upgrades);
+        var none = PackageCatalogService.MatchUpgradeForPackage("Git.Git", upgrades);
+
+        Assert.NotNull(exact);
+        Assert.Equal("33.0.3", exact!.AvailableVersion);
+        Assert.NotNull(truncated);
+        Assert.Equal("18.5", truncated!.AvailableVersion);
+        Assert.Null(none);
+    }
+
+    [Fact]
+    public void PackageCatalogService_ParsesWingetInstalledVersions()
+    {
+        const string sampleList =
+            "Nome               Id                         Versão   Origem\n" +
+            "---------------------------------------------------------------\n" +
+            "Google Chrome      Google.Chrome              131.0    winget\n" +
+            "Notepad++          Notepad++.Notepad++        8.7.5    winget\n";
+
+        var versions = PackageCatalogService.ParseWingetInstalledVersions(sampleList);
+
+        Assert.Equal("131.0", versions["Google.Chrome"]);
+        Assert.Equal("8.7.5", versions["Notepad++.Notepad++"]);
+    }
+
+    [Fact]
+    public void PchFileCodec_RejectsTamperedPayloadAndPlainJson()
+    {
+        var original = new AppDataVault
+        {
+            Settings = new AppSettingsData { MinimizeToTrayOnClose = false },
+            IgnoredUpdateAppIds = new List<string> { "Git.Git" }
+        };
+
+        byte[] encoded = PchFileCodec.Encode(original);
+        Assert.True(PchFileCodec.HasValidHeader(encoded));
+
+        var decoded = PchFileCodec.Decode<AppDataVault>(encoded);
+        Assert.NotNull(decoded);
+        Assert.False(decoded!.Settings.MinimizeToTrayOnClose);
+        Assert.Contains("Git.Git", decoded.IgnoredUpdateAppIds);
+
+        // Adulterar 1 byte deve falhar na autenticação AES-GCM
+        encoded[^1] ^= 0xFF;
+        Assert.Null(PchFileCodec.Decode<AppDataVault>(encoded));
+    }
+
+    [Fact]
+    public void AppDataStore_MigratesAndDeletesLegacyJsonFiles()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-migrate-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            File.WriteAllText(Path.Combine(tempDir, "settings.json"), "{\"MinimizeToTrayOnClose\":false}");
+            File.WriteAllText(Path.Combine(tempDir, "game-profiles.json"), "[{\"Name\":\"CS2\",\"ExecutableName\":\"cs2.exe\"}]");
+            File.WriteAllText(Path.Combine(tempDir, "installed-apps.json"), "[{\"Id\":\"Git.Git\",\"Name\":\"Git\",\"IsFromDefaultCatalog\":true}]");
+            File.WriteAllText(Path.Combine(tempDir, "audit-logs.json"), "[{\"Category\":\"Teste\",\"Action\":\"Migrado\"}]");
+
+            var store = new AppDataStore(tempDir);
+
+            Assert.True(File.Exists(Path.Combine(tempDir, AppDataStore.VaultFileName)));
+            Assert.False(File.Exists(Path.Combine(tempDir, "settings.json")));
+            Assert.False(File.Exists(Path.Combine(tempDir, "game-profiles.json")));
+            Assert.False(File.Exists(Path.Combine(tempDir, "installed-apps.json")));
+            Assert.False(File.Exists(Path.Combine(tempDir, "audit-logs.json")));
+
+            Assert.False(store.Read(v => v.Settings.MinimizeToTrayOnClose));
+            Assert.Single(store.Read(v => v.GameProfiles));
+            Assert.Single(store.Read(v => v.InstalledApps));
+            Assert.Single(store.Read(v => v.AuditLogs));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public void PackageCatalogService_MergesExternalSystemAppsAndRespectsIgnoredList()
+    {
+        var history = new[]
+        {
+            new InstalledAppRecord { Id = "Google.Chrome", Name = "Google Chrome", IsFromDefaultCatalog = true }
+        };
+        var systemApps = new[]
+        {
+            new WingetInstalledAppEntry("Google Chrome", "Google.Chrome", "131.0"),
+            new WingetInstalledAppEntry("Spotify", "Spotify.Spotify", "1.2.50")
+        };
+        var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Spotify.Spotify" };
+
+        var merged = PackageCatalogService.MergeInstalledApps(history, systemApps, ignored);
+
+        Assert.Equal(2, merged.Count);
+        var chrome = Assert.Single(merged, m => m.Id == "Google.Chrome");
+        Assert.Equal(AppInstallOrigin.Catalog, chrome.Origin);
+        Assert.True(chrome.IsInstalledByApp);
+        Assert.False(chrome.IsUpdateIgnored);
+
+        var spotify = Assert.Single(merged, m => m.Id == "Spotify.Spotify");
+        Assert.Equal(AppInstallOrigin.External, spotify.Origin);
+        Assert.False(spotify.IsInstalledByApp);
+        Assert.True(spotify.IsUpdateIgnored);
+        Assert.Equal("No sistema", spotify.OriginLabel);
+    }
+
+    [Fact]
+    public void PackageCatalogService_FilterIgnoredUpgradesExcludesIgnoredFromCheckup()
+    {
+        var upgrades = new[]
+        {
+            new WingetUpgradeEntry("Git", "Git.Git", "2.56.0", "2.56.1"),
+            new WingetUpgradeEntry("OBS Studio", "OBSProject.OBSStudio", "33.0.1", "33.0.3")
+        };
+        var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Git.Git" };
+
+        var filtered = PackageCatalogService.FilterIgnoredUpgrades(upgrades, ignored);
+
+        var remaining = Assert.Single(filtered);
+        Assert.Equal("OBSProject.OBSStudio", remaining.Id);
     }
 }

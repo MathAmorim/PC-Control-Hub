@@ -72,7 +72,7 @@ public static class AppErrorCatalog
             [AppErrorCode.PackageInstallFailed] = new("PCH-5001", "Falha ao instalar aplicativo", "Verifique sua conexão e se o instalador de pacotes está atualizado."),
             [AppErrorCode.UpdateCheckFailed] = new("PCH-5002", "Falha ao verificar atualizações", "Verifique sua conexão com a internet e tente novamente."),
             [AppErrorCode.UpdateInstallFailed] = new("PCH-5003", "Falha ao baixar ou iniciar atualização", "Tente novamente ou baixe o instalador manualmente na página de releases."),
-            [AppErrorCode.ProfileImportExportFailed] = new("PCH-5004", "Falha ao importar ou exportar configurações", "Verifique se o arquivo JSON é válido e acessível."),
+            [AppErrorCode.ProfileImportExportFailed] = new("PCH-5004", "Falha ao importar ou exportar configurações", "Verifique se o arquivo .pch é válido e acessível."),
 
             [AppErrorCode.EtwSessionFailed] = new("PCH-6001", "Falha ao iniciar leitura de FPS", "Execute como administrador para habilitar a captura de quadros."),
             [AppErrorCode.GlobalHotkeyRegisterFailed] = new("PCH-6002", "Atalho global já está em uso", "Escolha outra combinação de teclas na aba Overlay."),

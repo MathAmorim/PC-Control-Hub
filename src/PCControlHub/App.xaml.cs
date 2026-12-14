@@ -196,15 +196,75 @@ public partial class App : Application
 
     private static async Task RunScheduledCleanupAsync()
     {
-        var logger = new AuditLoggerService();
+        var store = new AppDataStore();
+        var logger = new AuditLoggerService(store);
         var cleanup = new CleanupService(logger);
         var maintenance = new MaintenanceService(logger);
+        var packageCatalog = new PackageCatalogService(logger, store);
 
         var (freedBytes, deleted) = await cleanup.CleanTempFilesAsync();
         await maintenance.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { });
+        var pendingUpdates = await packageCatalog.CheckSystemUpdatesForCheckupAsync();
+
+        double freedMb = freedBytes / 1024d / 1024d;
+        var summary = new WeeklyCheckupSummary
+        {
+            CheckedAt = DateTimeOffset.Now,
+            FreedMegabytes = freedMb,
+            DeletedFiles = deleted,
+            PendingUpdatesCount = pendingUpdates.Count,
+            PendingUpdateNames = pendingUpdates.Take(5).Select(u => string.IsNullOrWhiteSpace(u.Name) ? u.Id : u.Name).ToList(),
+            IsDismissed = false
+        };
+
+        store.Update(vault => vault.LastWeeklyCheckup = summary);
+
+        string updatesDetail = pendingUpdates.Count > 0
+            ? $" · {pendingUpdates.Count} app(s) com atualização disponível"
+            : " · Aplicativos atualizados";
+
         logger.RecordAction(
             "Revisão Semanal",
             "Limpeza semanal automática concluída",
-            newValue: $"{deleted} arquivo(s) · {freedBytes / 1024d / 1024d:F1} MB liberados");
+            newValue: $"{deleted} arquivo(s) · {freedMb:F1} MB liberados{updatesDetail}");
+
+        if (pendingUpdates.Count > 0)
+            await ShowWeeklyUpdatesNotificationAsync(pendingUpdates);
+    }
+
+    private static async Task ShowWeeklyUpdatesNotificationAsync(IReadOnlyList<WingetUpgradeEntry> pendingUpdates)
+    {
+        try
+        {
+            System.Drawing.Icon? icon = null;
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+                icon = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+            icon ??= System.Drawing.SystemIcons.Information;
+
+            string preview = string.Join(", ", pendingUpdates.Take(3).Select(u => string.IsNullOrWhiteSpace(u.Name) ? u.Id : u.Name));
+            if (pendingUpdates.Count > 3)
+                preview += $" e mais {pendingUpdates.Count - 3}";
+
+            using var notify = new System.Windows.Forms.NotifyIcon
+            {
+                Icon = icon,
+                Text = AppInfo.ProductName,
+                Visible = true
+            };
+
+            notify.ShowBalloonTip(
+                5000,
+                $"{AppInfo.ProductName} · Revisão semanal",
+                $"{pendingUpdates.Count} aplicativo(s) com atualização disponível: {preview}. Abra o app para atualizar.",
+                System.Windows.Forms.ToolTipIcon.Info);
+
+            await Task.Delay(4500);
+            notify.Visible = false;
+        }
+        catch
+        {
+            // Ignora caso a sessão não suporte notificações na bandeja
+        }
     }
 }

@@ -1,6 +1,9 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using PCControlHub.Models;
 using PCControlHub.Services;
 using PCControlHub.ViewModels;
 
@@ -11,27 +14,84 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly GlobalHotkeyService _hotkeyService = new();
     private readonly MouseLockService _mouseLockService = new();
+    private readonly TrayIconService _trayService = new();
+    private bool _forceExit;
+    private OverlaySectionId? _draggedSection;
 
-    public MainWindow()
+    public MainWindow(bool startMinimized = false)
     {
         InitializeComponent();
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
 
+        _trayService.Initialize();
+        _trayService.RestoreRequested += () => Dispatcher.Invoke(RestoreFromTray);
+        _trayService.ToggleOverlayRequested += () => Dispatcher.Invoke(() => _viewModel.ToggleOverlayCommand.Execute(null));
+        _trayService.ExitRequested += () => Dispatcher.Invoke(() =>
+        {
+            _forceExit = true;
+            Close();
+        });
+
+        _viewModel.HotkeyChanged += hotkey => Dispatcher.Invoke(() => _hotkeyService.Register(this, hotkey));
+        _viewModel.OverlayPreviewUpdated += (sections, settings) => Dispatcher.Invoke(() => UpdateLiveOverlayPreview(sections, settings));
+        _viewModel.ColorPickerOpened += hex => Dispatcher.Invoke(() => ColorPickerControl.SetHex(hex));
+        ColorPickerControl.ColorChanged += hex => _viewModel.ApplyPickedColor(hex);
+
         SourceInitialized += (_, _) =>
         {
             _hotkeyService.HotkeyPressed += () => _viewModel.ToggleOverlayCommand.Execute(null);
-            _hotkeyService.Register(this);
+            _hotkeyService.Register(this, _viewModel.OverlayHotkeyName);
         };
+
         Loaded += async (_, _) => await _viewModel.InitializeAsync();
         Deactivated += (_, _) => UnlockMouseIfLocked();
         PreviewKeyDown += OnWindowPreviewKeyDown;
+        Closing += OnWindowClosing;
         Closed += (_, _) =>
         {
             UnlockMouseIfLocked();
             _hotkeyService.Dispose();
+            _trayService.Dispose();
             _viewModel.Dispose();
         };
+
+        if (startMinimized)
+        {
+            ShowInTaskbar = false;
+            WindowState = WindowState.Minimized;
+            _ = _viewModel.InitializeAsync();
+        }
+    }
+
+    private void UpdateLiveOverlayPreview(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings)
+    {
+        byte alpha = (byte)Math.Clamp(Math.Round(settings.BackgroundOpacity * 255.0), 0, 255);
+        OverlayPreviewBox.Background = new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
+        OverlayPreviewBox.BorderBrush = alpha > 15
+            ? new SolidColorBrush(Color.FromArgb(Math.Min((byte)120, alpha), 43, 48, 56))
+            : Brushes.Transparent;
+        OverlayPreviewBox.BorderThickness = alpha > 15 ? new Thickness(1) : new Thickness(0);
+        OverlayPreviewHost.Content = OverlayWindow.BuildVisualContent(sections, settings);
+    }
+
+    private void OnWindowClosing(object? sender, CancelEventArgs e)
+    {
+        if (!_forceExit && _viewModel.MinimizeToTrayOnClose)
+        {
+            e.Cancel = true;
+            Hide();
+            ShowInTaskbar = false;
+            _trayService.ShowBalloon(AppInfo.ProductName, "Minimizado para a bandeja do sistema.");
+        }
+    }
+
+    private void RestoreFromTray()
+    {
+        ShowInTaskbar = true;
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
     }
 
     private void OnNavChecked(object sender, RoutedEventArgs e)
@@ -47,6 +107,13 @@ public partial class MainWindow : Window
         if (_viewModel == null) return;
         if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int index))
             _viewModel.SelectedOptimizeTabIndex = index;
+    }
+
+    private void OnSettingsTabChecked(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel == null) return;
+        if (sender is RadioButton rb && int.TryParse(rb.Tag?.ToString(), out int index))
+            _viewModel.SelectedSettingsTabIndex = index;
     }
 
     private void OnMouseTestAreaMove(object sender, MouseEventArgs e) => _viewModel.OnTestMouseMove();
@@ -67,6 +134,25 @@ public partial class MainWindow : Window
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_viewModel.IsRecordingHotkey)
+        {
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.Escape)
+            {
+                _viewModel.IsRecordingHotkey = false;
+                e.Handled = true;
+                return;
+            }
+
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+                return;
+
+            string formatted = GlobalHotkeyService.FormatHotkey(Keyboard.Modifiers, key);
+            _viewModel.ApplyRecordedHotkey(formatted);
+            e.Handled = true;
+            return;
+        }
+
         if (_mouseLockService.IsLocked &&
             (e.Key == Key.Escape || (e.Key == Key.System && e.SystemKey == Key.M)))
         {
@@ -86,5 +172,41 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Enter)
             _viewModel.SearchWingetCommand.Execute(null);
+    }
+
+    private void OnOverlaySectionMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is Border border && border.DataContext is OverlaySectionId id)
+        {
+            _draggedSection = id;
+            OverlayOrderList.CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    private void OnOverlayOrderListMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_draggedSection.HasValue || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        int count = _viewModel.OverlaySectionOrder.Count;
+        if (count <= 1 || OverlayOrderList.ActualHeight <= 0) return;
+
+        Point posInList = e.GetPosition(OverlayOrderList);
+        double slotHeight = OverlayOrderList.ActualHeight / count;
+        int targetIndex = Math.Clamp((int)(posInList.Y / slotHeight), 0, count - 1);
+
+        var targetId = _viewModel.OverlaySectionOrder[targetIndex];
+        if (targetId != _draggedSection.Value)
+        {
+            _viewModel.MoveOverlaySection(_draggedSection.Value, targetId);
+        }
+    }
+
+    private void OnOverlayOrderListMouseUp(object sender, MouseEventArgs e)
+    {
+        if (OverlayOrderList.IsMouseCaptured)
+            OverlayOrderList.ReleaseMouseCapture();
+        _draggedSection = null;
     }
 }

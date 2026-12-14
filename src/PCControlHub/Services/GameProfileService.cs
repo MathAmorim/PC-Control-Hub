@@ -83,14 +83,25 @@ public sealed class GameProfileService
         return list;
     }
 
+    public GameProfile? ActiveRunningProfile { get; private set; }
+
     public async Task<string?> EvaluateRunningGamesAsync(IReadOnlyList<GameProfile> profiles)
     {
-        if (profiles.Count == 0) return null;
+        if (profiles.Count == 0)
+        {
+            ActiveRunningProfile = null;
+            return null;
+        }
 
         var enabled = profiles.Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.ExecutableName)).ToList();
-        if (enabled.Count == 0) return null;
+        if (enabled.Count == 0)
+        {
+            ActiveRunningProfile = null;
+            return null;
+        }
 
         string? lastEvent = null;
+        GameProfile? detectedProfile = null;
         var runningProcesses = Process.GetProcesses();
         var activePids = new HashSet<int>(runningProcesses.Select(p => p.Id));
 
@@ -113,6 +124,8 @@ public sealed class GameProfileService
                 }
                 continue;
             }
+
+            detectedProfile ??= profile;
 
             bool appliedNew = false;
             foreach (var proc in matched)
@@ -153,6 +166,8 @@ public sealed class GameProfileService
                 lastEvent = $"Perfil '{profile.Name}' aplicado em {targetExe}.";
             }
         }
+
+        ActiveRunningProfile = detectedProfile;
 
         foreach (var proc in runningProcesses)
             proc.Dispose();

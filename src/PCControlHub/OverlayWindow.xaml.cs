@@ -3,6 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
+using PCControlHub.Models;
+using PCControlHub.Services;
 
 namespace PCControlHub;
 
@@ -22,9 +25,8 @@ public partial class OverlayWindow : Window
     private const int WsExNoActivate = 0x08000000;
 
     private static readonly FontFamily Mono = new("Cascadia Mono, Consolas, monospace");
-    private static readonly Brush Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A8C7FA"));
-    private static readonly Brush Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#82C99B"));
     private static readonly Brush Ink = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#EDF0F4"));
+    private static readonly Brush DividerBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#66A2AAB7"));
 
     public OverlayWindow()
     {
@@ -39,52 +41,163 @@ public partial class OverlayWindow : Window
         SetWindowLong(hwnd, GwlExStyle, exStyle | WsExTransparent | WsExToolWindow | WsExNoActivate);
     }
 
-    public void UpdateMetrics(IReadOnlyList<(string Label, string Value, bool Highlight)> rows, OverlayCorner corner)
+    public void Render(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings, GameWindowBounds? targetBounds = null)
     {
-        MetricsPanel.Children.Clear();
+        byte alpha = (byte)Math.Clamp(Math.Round(settings.BackgroundOpacity * 255.0), 0, 255);
+        RootBorder.Background = new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
+        RootBorder.BorderBrush = alpha > 15
+            ? new SolidColorBrush(Color.FromArgb(Math.Min((byte)120, alpha), 43, 48, 56))
+            : Brushes.Transparent;
+        RootBorder.BorderThickness = alpha > 15 ? new Thickness(1) : new Thickness(0);
 
-        foreach (var (label, value, highlight) in rows)
-        {
-            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2), MinWidth = 148 };
-            row.Children.Add(new TextBlock
-            {
-                Text = label,
-                FontFamily = Mono,
-                FontSize = 12,
-                Foreground = Ink,
-                Margin = new Thickness(0, 0, 14, 0)
-            });
-
-            var valText = new TextBlock
-            {
-                Text = value,
-                FontFamily = Mono,
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = highlight ? Success : Accent,
-                HorizontalAlignment = HorizontalAlignment.Right
-            };
-            DockPanel.SetDock(valText, Dock.Right);
-            row.Children.Add(valText);
-            MetricsPanel.Children.Add(row);
-        }
-
+        OverlayHost.Content = BuildVisualContent(sections, settings);
         UpdateLayout();
-        PositionAtCorner(corner);
+        PositionWindow(settings, targetBounds);
     }
 
-    private void PositionAtCorner(OverlayCorner corner)
+    public static UIElement BuildVisualContent(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings)
     {
-        var workArea = SystemParameters.WorkArea;
-        const double margin = 18;
+        double fontSize = Math.Clamp(settings.FontSize, 10, 26);
+        var shadow = new DropShadowEffect
+        {
+            Color = Colors.Black,
+            BlurRadius = 3,
+            ShadowDepth = 1,
+            Opacity = 0.9
+        };
 
-        Left = corner is OverlayCorner.TopLeft or OverlayCorner.BottomLeft
-            ? workArea.Left + margin
-            : workArea.Right - ActualWidth - margin;
+        if (sections.Count == 0)
+        {
+            return new TextBlock
+            {
+                Text = "Nenhuma métrica ativada",
+                FontFamily = Mono,
+                FontSize = fontSize,
+                Foreground = Ink,
+                Effect = shadow
+            };
+        }
 
-        Top = corner is OverlayCorner.TopLeft or OverlayCorner.TopRight
-            ? workArea.Top + margin
-            : workArea.Bottom - ActualHeight - margin;
+        if (settings.LayoutMode == OverlayLayoutMode.HorizontalStrip)
+        {
+            var strip = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < sections.Count; i++)
+            {
+                var sec = sections[i];
+                if (i > 0)
+                {
+                    strip.Children.Add(new TextBlock
+                    {
+                        Text = " | ",
+                        FontFamily = Mono,
+                        FontSize = fontSize,
+                        Foreground = DividerBrush,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Effect = shadow
+                    });
+                }
+
+                strip.Children.Add(new TextBlock
+                {
+                    Text = sec.Header + " ",
+                    FontFamily = Mono,
+                    FontSize = fontSize,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = ParseBrush(sec.ColorHex),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Effect = shadow
+                });
+
+                strip.Children.Add(new TextBlock
+                {
+                    Text = sec.ValueSummary,
+                    FontFamily = Mono,
+                    FontSize = fontSize,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = Ink,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Effect = shadow
+                });
+            }
+            return strip;
+        }
+        else
+        {
+            var list = new StackPanel { Orientation = Orientation.Vertical };
+            foreach (var sec in sections)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2), MinWidth = 175 };
+                row.Children.Add(new TextBlock
+                {
+                    Text = sec.Header,
+                    FontFamily = Mono,
+                    FontSize = fontSize,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = ParseBrush(sec.ColorHex),
+                    Margin = new Thickness(0, 0, 14, 0),
+                    Effect = shadow
+                });
+
+                var val = new TextBlock
+                {
+                    Text = sec.ValueSummary,
+                    FontFamily = Mono,
+                    FontSize = fontSize,
+                    FontWeight = FontWeights.Medium,
+                    Foreground = Ink,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Effect = shadow
+                };
+                DockPanel.SetDock(val, Dock.Right);
+                row.Children.Add(val);
+                list.Children.Add(row);
+            }
+            return list;
+        }
+    }
+
+    private void PositionWindow(OverlaySettings settings, GameWindowBounds? targetBounds)
+    {
+        Rect anchorRect = SystemParameters.WorkArea;
+
+        if (targetBounds != null && targetBounds.Width > 100 && targetBounds.Height > 100)
+        {
+            var source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget != null)
+            {
+                var matrix = source.CompositionTarget.TransformFromDevice;
+                var tl = matrix.Transform(new Point(targetBounds.Left, targetBounds.Top));
+                var br = matrix.Transform(new Point(targetBounds.Right, targetBounds.Bottom));
+                anchorRect = new Rect(tl, br);
+            }
+            else
+            {
+                anchorRect = new Rect(targetBounds.Left, targetBounds.Top, targetBounds.Width, targetBounds.Height);
+            }
+        }
+
+        double mx = Math.Clamp(settings.MarginX, 0, Math.Max(0, anchorRect.Width - ActualWidth));
+        double my = Math.Clamp(settings.MarginY, 0, Math.Max(0, anchorRect.Height - ActualHeight));
+
+        Left = settings.CornerIndex is 0 or 2
+            ? anchorRect.Left + mx
+            : anchorRect.Right - ActualWidth - mx;
+
+        Top = settings.CornerIndex is 0 or 1
+            ? anchorRect.Top + my
+            : anchorRect.Bottom - ActualHeight - my;
+    }
+
+    private static Brush ParseBrush(string hex)
+    {
+        try
+        {
+            return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        }
+        catch
+        {
+            return Ink;
+        }
     }
 
     [DllImport("user32.dll")]

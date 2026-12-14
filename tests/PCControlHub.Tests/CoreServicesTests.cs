@@ -84,7 +84,86 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.0.0", AppInfo.Version);
+        Assert.Equal("1.1.0-beta.1", AppInfo.Version);
+    }
+
+    [Fact]
+    public void GlobalHotkeyService_ParsesCustomHotkeys()
+    {
+        var (m1, k1) = GlobalHotkeyService.ParseHotkey("F10");
+        var (m2, k2) = GlobalHotkeyService.ParseHotkey("Ctrl+Shift+O");
+
+        Assert.Equal(0u, m1);
+        Assert.Equal(0x79u, k1);
+        Assert.Equal(0x0006u, m2);
+        Assert.Equal(0x4Fu, k2);
+    }
+
+    [Fact]
+    public void OverlayRenderBuilder_RespectsSubMetricsAndMemoryUnitsWithoutPlaceholders()
+    {
+        var settings = new OverlaySettings
+        {
+            ShowFps = true,
+            ShowLow1Fps = true,
+            ShowMinMaxFps = true,
+            ShowFrametime = false,
+            ShowGpuVram = true,
+            VramDisplayUnit = OverlayMemoryUnit.Percent,
+            RamDisplayUnit = OverlayMemoryUnit.Gigabytes
+        };
+
+        var frame = new FrameMetricsSnapshot(1, Fps: 80, FrameTimeMs: 12.5, Low1Fps: 50, MinFps: 45, MaxFps: 166);
+        var mem = new MemorySnapshot(
+            TotalBytes: 16UL * 1024 * 1024 * 1024,
+            AvailableBytes: 4UL * 1024 * 1024 * 1024,
+            UsedBytes: 12UL * 1024 * 1024 * 1024,
+            StandbyBytes: 0);
+
+        var sections = OverlayRenderBuilder.Build(
+            settings, frame, 35, 44, 88, 3.45, 3.46, 71, 69, 1.0, 4.0, 25, mem);
+
+        Assert.Equal(4, sections.Count);
+        Assert.Contains("1%:50", sections[0].ValueSummary);
+        Assert.Contains("↓45 ↑166", sections[0].ValueSummary);
+        Assert.DoesNotContain("ms", sections[0].ValueSummary);
+        Assert.Contains("VRAM 25%", sections[2].ValueSummary);
+        Assert.Contains("12.0/16.0 GB", sections[3].ValueSummary);
+    }
+
+    [Fact]
+    public void AppSettingsService_PersistsOverlayAndTrayPreferences()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-settings-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var svc = new AppSettingsService(tempDir);
+            var data = new AppSettingsData
+            {
+                MinimizeToTrayOnClose = false,
+                StartMinimizedToTray = true,
+                Overlay = new OverlaySettings
+                {
+                    LayoutMode = OverlayLayoutMode.VerticalList,
+                    HotkeyName = "F10",
+                    RamDisplayUnit = OverlayMemoryUnit.Percent
+                }
+            };
+
+            svc.Save(data);
+            var loaded = svc.Load();
+
+            Assert.False(loaded.MinimizeToTrayOnClose);
+            Assert.True(loaded.StartMinimizedToTray);
+            Assert.Equal(OverlayLayoutMode.VerticalList, loaded.Overlay.LayoutMode);
+            Assert.Equal("F10", loaded.Overlay.HotkeyName);
+            Assert.Equal(OverlayMemoryUnit.Percent, loaded.Overlay.RamDisplayUnit);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
     }
 
     [Fact]

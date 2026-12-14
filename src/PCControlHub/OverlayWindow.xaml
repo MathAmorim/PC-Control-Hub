@@ -10,11 +10,9 @@
         ResizeMode="NoResize"
         SizeToContent="WidthAndHeight"
         IsHitTestVisible="False">
-    <Border Background="#CC13161A"
-            BorderBrush="#552B3038"
-            BorderThickness="1"
-            CornerRadius="8"
-            Padding="14,10">
-        <StackPanel x:Name="MetricsPanel" />
+    <Border x:Name="RootBorder"
+            CornerRadius="6"
+            Padding="12,7">
+        <ContentControl x:Name="OverlayHost" />
     </Border>
 </Window>

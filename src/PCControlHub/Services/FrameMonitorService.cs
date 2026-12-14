@@ -5,10 +5,23 @@ using Microsoft.Diagnostics.Tracing.Session;
 
 namespace PCControlHub.Services;
 
-public sealed record FrameMetricsSnapshot(int ProcessId, double Fps, double FrameTimeMs, double Low1Fps);
+public sealed record GameWindowBounds(int Left, int Top, int Right, int Bottom)
+{
+    public int Width => Math.Max(0, Right - Left);
+    public int Height => Math.Max(0, Bottom - Top);
+}
+
+public sealed record FrameMetricsSnapshot(
+    int ProcessId,
+    double Fps,
+    double FrameTimeMs,
+    double Low1Fps,
+    double MinFps,
+    double MaxFps,
+    GameWindowBounds? WindowBounds = null);
 
 /// <summary>
-/// Monitora FPS, frametime e 1% low via eventos ETW (DXGI / D3D9) sem injeção de DLL.
+/// Monitora FPS, frametime, 1% low e Mín/Máx via eventos ETW (DXGI / D3D9) sem injeção de DLL.
 /// </summary>
 public sealed class FrameMonitorService : IDisposable
 {
@@ -24,6 +37,7 @@ public sealed class FrameMonitorService : IDisposable
     private readonly object _lock = new();
     private readonly Dictionary<int, Queue<double>> _presents = new();
     private readonly Dictionary<int, long> _lastSeen = new();
+    private readonly Dictionary<int, (double Min, double Max)> _sessionMinMax = new();
 
     public bool IsRunning => _thread?.IsAlive == true;
     public string? LastError { get; private set; }
@@ -61,18 +75,27 @@ public sealed class FrameMonitorService : IDisposable
 
     public void Stop()
     {
-        try
-        {
-            _session?.Dispose();
-        }
+        try { _session?.Dispose(); }
         catch { }
         _session = null;
         _thread = null;
     }
 
+    public void ResetSessionPeaks()
+    {
+        lock (_lock)
+        {
+            _sessionMinMax.Clear();
+        }
+    }
+
     public FrameMetricsSnapshot? GetForegroundStats()
     {
-        int pid = GetForegroundProcessId();
+        IntPtr hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+
+        _ = GetWindowThreadProcessId(hwnd, out uint rawPid);
+        int pid = (int)rawPid;
         if (pid <= 0 || pid == Environment.ProcessId)
             return null;
 
@@ -86,7 +109,28 @@ public sealed class FrameMonitorService : IDisposable
             ts = q.ToArray();
         }
 
-        return ComputeFrameStats(pid, ts);
+        var snapshot = ComputeFrameStats(pid, ts);
+        if (snapshot == null) return null;
+
+        GameWindowBounds? bounds = null;
+        if (GetWindowRect(hwnd, out RECT rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
+            bounds = new GameWindowBounds(rect.Left, rect.Top, rect.Right, rect.Bottom);
+
+        lock (_lock)
+        {
+            if (_sessionMinMax.TryGetValue(pid, out var mm))
+            {
+                double min = Math.Min(mm.Min, snapshot.Fps);
+                double max = Math.Max(mm.Max, snapshot.Fps);
+                _sessionMinMax[pid] = (min, max);
+                return snapshot with { MinFps = min, MaxFps = max, WindowBounds = bounds };
+            }
+            else
+            {
+                _sessionMinMax[pid] = (snapshot.Fps, snapshot.Fps);
+                return snapshot with { WindowBounds = bounds };
+            }
+        }
     }
 
     public static FrameMetricsSnapshot? ComputeFrameStats(int processId, IReadOnlyList<double> timestampsMs)
@@ -119,6 +163,9 @@ public sealed class FrameMonitorService : IDisposable
         }
 
         double low1Fps = fps;
+        double minFps = fps;
+        double maxFps = fps;
+
         if (deltas.Count > 0)
         {
             deltas.Sort();
@@ -126,13 +173,20 @@ public sealed class FrameMonitorService : IDisposable
             double p99FrameMs = deltas[idx99];
             if (p99FrameMs > 0)
                 low1Fps = 1000.0 / p99FrameMs;
+
+            double maxDelta = deltas[^1];
+            double minDelta = deltas[0];
+            if (maxDelta > 0) minFps = Math.Min(fps, 1000.0 / maxDelta);
+            if (minDelta > 0) maxFps = Math.Max(fps, 1000.0 / minDelta);
         }
 
         return new FrameMetricsSnapshot(
             processId,
             Math.Round(fps, 0),
             Math.Round(avgFrameTime, 1),
-            Math.Round(low1Fps, 0));
+            Math.Round(low1Fps, 0),
+            Math.Round(minFps, 0),
+            Math.Round(maxFps, 0));
     }
 
     private void OnEvent(TraceEvent e)
@@ -166,9 +220,22 @@ public sealed class FrameMonitorService : IDisposable
 
     public void Dispose() => Stop();
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 }

@@ -19,6 +19,9 @@ public sealed class GameProfile
     public long AffinityMask { get; set; }
     public Guid? TargetPowerPlanGuid { get; set; }
     public bool PurgeStandbyOnLaunch { get; set; }
+    public bool AutoEnableOverlay { get; set; }
+    public bool UseCustomOverlay { get; set; }
+    public OverlaySettings? CustomOverlaySettings { get; set; }
     public bool IsEnabled { get; set; } = true;
 
     public string PriorityDisplay => Priority switch

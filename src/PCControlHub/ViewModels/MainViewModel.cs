@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -31,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly FrameMonitorService _frameMonitorService;
     private readonly SpeedTestService _speedTestService;
     private readonly ScheduledMaintenanceService _scheduledService;
+    private readonly AutoStartService _autoStartService;
     private OverlayWindow? _overlayWindow;
     private readonly DispatcherTimer _sensorTimer;
     private readonly DispatcherTimer _gameTimer;
@@ -39,7 +41,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private Func<Task>? _pendingModalAction;
     private bool _pawnIODismissed;
+    private bool _overlayAutoEnabledByGame;
+    private OverlaySettings? _activeGameOverlayOverride;
     private List<CatalogPackageItem> _allPackages = new();
+    private bool _loadingSettings;
+
+    public event Action<string>? HotkeyChanged;
+    public event Action<IReadOnlyList<OverlaySectionRenderData>, OverlaySettings>? OverlayPreviewUpdated;
 
     public string AppVersionText => $"v{AppInfo.Version}";
     public string ProductTitle => AppInfo.ProductName;
@@ -54,16 +62,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<AuditLogEntry> AuditLogs { get; } = new();
     public ObservableCollection<string> MaintenanceOutputLines { get; } = new();
 
-    // Fase 2 Collections
     public ObservableCollection<GameProfile> GameProfiles { get; } = new();
     public ObservableCollection<CoreToggleItem> CoreToggles { get; } = new();
     public ObservableCollection<StartupEntryItem> StartupEntries { get; } = new();
     public ObservableCollection<SystemTweakItem> SystemTweaks { get; } = new();
     public ObservableCollection<BloatwareAppItem> BloatwareApps { get; } = new();
     public ObservableCollection<CatalogPackageItem> FilteredPackages { get; } = new();
+    public ObservableCollection<OverlaySectionId> OverlaySectionOrder { get; } = new();
+
+    public IReadOnlyList<string> AvailableHotkeys { get; } = new[] { "Alt+O", "F9", "F10", "F11", "Ctrl+Shift+O" };
+    public IReadOnlyList<string> AvailableColorHexes { get; } = new[]
+    {
+        "#E38B8B", "#E4BD76", "#82C99B", "#C084FC", "#A8C7FA", "#38BDF8", "#F97316", "#EDF0F4"
+    };
 
     [ObservableProperty] private int _selectedPageIndex;
     [ObservableProperty] private int _selectedOptimizeTabIndex;
+    [ObservableProperty] private int _selectedSettingsTabIndex;
     [ObservableProperty] private string _currentPageTitle = "Painel";
     [ObservableProperty] private string _currentPageSubtitle = "Visão geral do sistema";
 
@@ -93,26 +108,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _modalDescription = string.Empty;
     [ObservableProperty] private string _modalRiskLabel = "Risco Baixo";
     [ObservableProperty] private bool _modalIsHighRisk;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ModalShowCancelButton))]
     private bool _modalIsInfoOnly;
 
     public bool ModalShowCancelButton => !ModalIsInfoOnly;
+
     [ObservableProperty] private string _modalConfirmText = "Confirmar";
     [ObservableProperty] private bool _modalShowRiskBadge = true;
 
-    // Fase 2: Novo Perfil de Jogo
+    // Novo Perfil de Jogo
     [ObservableProperty] private string _newGameName = string.Empty;
     [ObservableProperty] private string _newGameExecutable = string.Empty;
-    [ObservableProperty] private int _newGamePriorityIndex = 2; // 0=Normal, 1=AboveNormal, 2=High
+    [ObservableProperty] private int _newGamePriorityIndex = 2;
     [ObservableProperty] private bool _newGamePurgeStandby = true;
+    [ObservableProperty] private bool _newGameAutoEnableOverlay = true;
+    [ObservableProperty] private bool _newGameUseCurrentOverlayPreset;
 
-    // Fase 2: Catálogo Winget
+    // Catálogo Winget
     [ObservableProperty] private string _packageSearchQuery = string.Empty;
     [ObservableProperty] private string _wingetProgressText = string.Empty;
     [ObservableProperty] private bool _isWingetSearchActive;
 
-    // Fase 2: Testes Integrados
+    // Testes Integrados
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MonitorTestButtonText))]
     private bool _isMonitorTestRunning;
@@ -123,6 +142,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _mousePeakHz;
     [ObservableProperty] private int _mouseTotalClicks;
     [ObservableProperty] private int _mouseDoubleClickFaults;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MouseLockButtonText))]
     private bool _isMouseLocked;
@@ -130,6 +150,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string MouseLockButtonText => IsMouseLocked ? "Soltar mouse (ESC)" : "Travar mouse (ESC solta)";
 
     [ObservableProperty] private string _pingHost = "1.1.1.1";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PingButtonText))]
     private bool _isPingRunning;
@@ -137,23 +158,71 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string PingButtonText => IsPingRunning ? "Parar" : "Iniciar";
 
     [ObservableProperty] private string _netPingSummary = "Pronto para testar";
-    [ObservableProperty] private bool _includeBetaUpdates;
 
-    // Fase 3: Overlay, SpeedTest, Revisão Semanal
+    // Configurações do Sistema & Bandeja
+    [ObservableProperty] private bool _includeBetaUpdates;
+    [ObservableProperty] private bool _startWithWindows;
+    [ObservableProperty] private bool _minimizeToTrayOnClose;
+    [ObservableProperty] private bool _startMinimizedToTray;
+    [ObservableProperty] private bool _isWeeklyReviewEnabled;
+
+    // Overlay (Persistente)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OverlayButtonText))]
     private bool _isOverlayEnabled;
 
     public string OverlayButtonText => IsOverlayEnabled ? "Desligar Overlay" : "Ligar Overlay";
-    [ObservableProperty] private int _overlayCornerIndex = 0;
+
+    [ObservableProperty] private int _overlayLayoutModeIndex; // 0=Horizontal, 1=Vertical
+    [ObservableProperty] private int _overlayCornerIndex;
+    [ObservableProperty] private double _overlayMarginX = 18;
+    [ObservableProperty] private double _overlayMarginY = 18;
+    [ObservableProperty] private double _overlayFontSize = 12.5;
+    [ObservableProperty] private double _overlayBackgroundOpacity = 0.78;
+    [ObservableProperty] private int _overlayRefreshIntervalMs = 1000;
+    [ObservableProperty] private string _overlayHotkeyName = "Alt+O";
+
+    // Sub-métricas do Overlay
     [ObservableProperty] private bool _overlayShowFps = true;
-    [ObservableProperty] private bool _overlayShowFrametime = true;
+    [ObservableProperty] private bool _overlayShowLow1Fps = true;
+    [ObservableProperty] private bool _overlayShowMinMaxFps = true;
+    [ObservableProperty] private bool _overlayShowFrametime;
+
     [ObservableProperty] private bool _overlayShowCpu = true;
+    [ObservableProperty] private bool _overlayShowCpuLoad = true;
+    [ObservableProperty] private bool _overlayShowCpuPeakLoad = true;
+    [ObservableProperty] private bool _overlayShowCpuTemp = true;
+    [ObservableProperty] private bool _overlayShowCpuClock = true;
+    [ObservableProperty] private bool _overlayShowCpuPeakClock = true;
+
     [ObservableProperty] private bool _overlayShowGpu = true;
-    [ObservableProperty] private bool _overlayShowRam;
+    [ObservableProperty] private bool _overlayShowGpuLoad = true;
+    [ObservableProperty] private bool _overlayShowGpuTemp = true;
+    [ObservableProperty] private bool _overlayShowGpuVram = true;
+    [ObservableProperty] private int _overlayVramUnitIndex; // 0=GB, 1=%
+
+    [ObservableProperty] private bool _overlayShowRam = true;
+    [ObservableProperty] private int _overlayRamUnitIndex; // 0=GB, 1=%
+
+    [ObservableProperty] private string _overlayFpsColorHex = "#E38B8B";
+    [ObservableProperty] private string _overlayCpuColorHex = "#E4BD76";
+    [ObservableProperty] private string _overlayGpuColorHex = "#82C99B";
+    [ObservableProperty] private string _overlayRamColorHex = "#C084FC";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HotkeyRecordButtonText))]
+    private bool _isRecordingHotkey;
+
+    public string HotkeyRecordButtonText => IsRecordingHotkey ? "Pressione o atalho..." : "Gravar atalho";
+
+    [ObservableProperty] private bool _isColorPickerOpen;
+    [ObservableProperty] private string _colorPickerTitle = string.Empty;
+    private string _colorPickerTargetGroup = string.Empty;
+    public event Action<string>? ColorPickerOpened;
+
+    // SpeedTest
     [ObservableProperty] private bool _isSpeedTestRunning;
     [ObservableProperty] private string _speedTestSummary = "Pronto para medir Download e Upload";
-    [ObservableProperty] private bool _isWeeklyReviewEnabled;
 
     public double ScoreStrokeDashOffset => 383.27 * (1.0 - Math.Clamp(HealthScore, 0, 100) / 100.0);
 
@@ -171,7 +240,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _updateService = new UpdateService();
         _settingsService = new AppSettingsService();
         _settings = _settingsService.Load();
-        _includeBetaUpdates = _settings.IncludeBetaUpdates;
         _gameProfileService = new GameProfileService(_auditLogger, _memoryService, _maintenanceService);
         _startupManagerService = new StartupManagerService(_auditLogger);
         _debloatService = new DebloatAndTweakService(_auditLogger);
@@ -181,17 +249,122 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _frameMonitorService = new FrameMonitorService();
         _speedTestService = new SpeedTestService();
         _scheduledService = new ScheduledMaintenanceService(_auditLogger);
+        _autoStartService = new AutoStartService(_auditLogger);
 
-        _auditLogger.LogsChanged += () => App.Current?.Dispatcher.Invoke(ReloadAuditLogs);
+        LoadSettingsIntoProperties();
+
+        _auditLogger.LogsChanged += () => System.Windows.Application.Current?.Dispatcher.Invoke(ReloadAuditLogs);
 
         for (int i = 0; i < Environment.ProcessorCount; i++)
             CoreToggles.Add(new CoreToggleItem { Index = i, IsSelected = true });
 
-        _sensorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _sensorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(OverlayRefreshIntervalMs, 250, 3000)) };
         _sensorTimer.Tick += (_, _) => TickSensors();
 
         _gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.0) };
         _gameTimer.Tick += async (_, _) => await EvaluateGamesTickAsync();
+    }
+
+    private void LoadSettingsIntoProperties()
+    {
+        _loadingSettings = true;
+        try
+        {
+            IncludeBetaUpdates = _settings.IncludeBetaUpdates;
+            StartWithWindows = _settings.StartWithWindows;
+            MinimizeToTrayOnClose = _settings.MinimizeToTrayOnClose;
+            StartMinimizedToTray = _settings.StartMinimizedToTray;
+
+            var ov = _settings.Overlay ?? new OverlaySettings();
+            OverlayLayoutModeIndex = ov.LayoutMode == OverlayLayoutMode.HorizontalStrip ? 0 : 1;
+            OverlayCornerIndex = ov.CornerIndex;
+            OverlayMarginX = ov.MarginX;
+            OverlayMarginY = ov.MarginY;
+            OverlayFontSize = ov.FontSize;
+            OverlayBackgroundOpacity = ov.BackgroundOpacity;
+            OverlayRefreshIntervalMs = ov.RefreshIntervalMs;
+            OverlayHotkeyName = string.IsNullOrWhiteSpace(ov.HotkeyName) ? "Alt+O" : ov.HotkeyName;
+
+            OverlayShowFps = ov.ShowFps;
+            OverlayShowLow1Fps = ov.ShowLow1Fps;
+            OverlayShowMinMaxFps = ov.ShowMinMaxFps;
+            OverlayShowFrametime = ov.ShowFrametime;
+
+            OverlayShowCpu = ov.ShowCpu;
+            OverlayShowCpuLoad = ov.ShowCpuLoad;
+            OverlayShowCpuPeakLoad = ov.ShowCpuPeakLoad;
+            OverlayShowCpuTemp = ov.ShowCpuTemp;
+            OverlayShowCpuClock = ov.ShowCpuClock;
+            OverlayShowCpuPeakClock = ov.ShowCpuPeakClock;
+
+            OverlayShowGpu = ov.ShowGpu;
+            OverlayShowGpuLoad = ov.ShowGpuLoad;
+            OverlayShowGpuTemp = ov.ShowGpuTemp;
+            OverlayShowGpuVram = ov.ShowGpuVram;
+            OverlayVramUnitIndex = ov.VramDisplayUnit == OverlayMemoryUnit.Percent ? 1 : 0;
+
+            OverlayShowRam = ov.ShowRam;
+            OverlayRamUnitIndex = ov.RamDisplayUnit == OverlayMemoryUnit.Percent ? 1 : 0;
+
+            OverlayFpsColorHex = ov.FpsColorHex;
+            OverlayCpuColorHex = ov.CpuColorHex;
+            OverlayGpuColorHex = ov.GpuColorHex;
+            OverlayRamColorHex = ov.RamColorHex;
+
+            OverlaySectionOrder.Clear();
+            var order = ov.SectionOrder is { Count: > 0 }
+                ? ov.SectionOrder
+                : new List<OverlaySectionId> { OverlaySectionId.Fps, OverlaySectionId.Cpu, OverlaySectionId.Gpu, OverlaySectionId.Ram };
+            foreach (var id in order.Distinct())
+                OverlaySectionOrder.Add(id);
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    private OverlaySettings BuildOverlaySettingsFromProperties() => new()
+    {
+        LayoutMode = OverlayLayoutModeIndex == 0 ? OverlayLayoutMode.HorizontalStrip : OverlayLayoutMode.VerticalList,
+        CornerIndex = OverlayCornerIndex,
+        MarginX = OverlayMarginX,
+        MarginY = OverlayMarginY,
+        FontSize = OverlayFontSize,
+        BackgroundOpacity = OverlayBackgroundOpacity,
+        RefreshIntervalMs = Math.Clamp(OverlayRefreshIntervalMs, 250, 3000),
+        HotkeyName = OverlayHotkeyName,
+        SectionOrder = OverlaySectionOrder.ToList(),
+        ShowFps = OverlayShowFps,
+        ShowLow1Fps = OverlayShowLow1Fps,
+        ShowMinMaxFps = OverlayShowMinMaxFps,
+        ShowFrametime = OverlayShowFrametime,
+        ShowCpu = OverlayShowCpu,
+        ShowCpuLoad = OverlayShowCpuLoad,
+        ShowCpuPeakLoad = OverlayShowCpuPeakLoad,
+        ShowCpuTemp = OverlayShowCpuTemp,
+        ShowCpuClock = OverlayShowCpuClock,
+        ShowCpuPeakClock = OverlayShowCpuPeakClock,
+        ShowGpu = OverlayShowGpu,
+        ShowGpuLoad = OverlayShowGpuLoad,
+        ShowGpuTemp = OverlayShowGpuTemp,
+        ShowGpuVram = OverlayShowGpuVram,
+        VramDisplayUnit = OverlayVramUnitIndex == 1 ? OverlayMemoryUnit.Percent : OverlayMemoryUnit.Gigabytes,
+        ShowRam = OverlayShowRam,
+        RamDisplayUnit = OverlayRamUnitIndex == 1 ? OverlayMemoryUnit.Percent : OverlayMemoryUnit.Gigabytes,
+        FpsColorHex = OverlayFpsColorHex,
+        CpuColorHex = OverlayCpuColorHex,
+        GpuColorHex = OverlayGpuColorHex,
+        RamColorHex = OverlayRamColorHex
+    };
+
+    private void SaveOverlaySettingsAndRefresh()
+    {
+        if (_loadingSettings) return;
+        _settings.Overlay = BuildOverlaySettingsFromProperties();
+        _settingsService.Save(_settings);
+        _sensorTimer.Interval = TimeSpan.FromMilliseconds(_settings.Overlay.RefreshIntervalMs);
+        RefreshOverlayAndPreview();
     }
 
     public async Task InitializeAsync()
@@ -208,6 +381,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await RefreshSystemSnapshotAsync();
         await RefreshPhase2DataAsync();
         IsWeeklyReviewEnabled = await _scheduledService.IsWeeklyReviewEnabledAsync();
+
+        bool actualAutoStart = await _autoStartService.IsAutoStartEnabledAsync();
+        _loadingSettings = true;
+        StartWithWindows = actualAutoStart;
+        _loadingSettings = false;
     }
 
     partial void OnSelectedPageIndexChanged(int value)
@@ -218,22 +396,94 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             1 => ("Hardware Monitor", "Sensores em tempo real e especificações do PC"),
             2 => ("Otimizar", "Memória RAM, perfis de jogos, manutenção, debloat e energia"),
             3 => ("Instalar Apps", "Instalação em lote via winget"),
-            4 => ("Ferramentas & Testes", "Diagnósticos de monitor, mouse e rede"),
-            5 => ("Configurações & Logs", "Histórico auditável, reversão e atualizações"),
+            4 => ("Overlay", "Configuração em tempo real estilo MSI Afterburner"),
+            5 => ("Ferramentas & Testes", "Diagnósticos de monitor, mouse, rede e velocidade"),
+            6 => ("Configurações & Logs", "Sistema, bandeja, atualizações e histórico auditável"),
             _ => ("Painel", "Visão geral do sistema")
         };
 
-        if (value != 4 && IsMonitorTestRunning)
+        if (value != 5 && IsMonitorTestRunning)
             IsMonitorTestRunning = false;
+
+        if (value == 4)
+            RefreshOverlayAndPreview();
     }
 
     partial void OnHealthScoreChanged(int value) => OnPropertyChanged(nameof(ScoreStrokeDashOffset));
     partial void OnPackageSearchQueryChanged(string value) => ApplyPackageFilter();
+
     partial void OnIncludeBetaUpdatesChanged(bool value)
     {
+        if (_loadingSettings) return;
         _settings.IncludeBetaUpdates = value;
         _settingsService.Save(_settings);
     }
+
+    partial void OnMinimizeToTrayOnCloseChanged(bool value)
+    {
+        if (_loadingSettings) return;
+        _settings.MinimizeToTrayOnClose = value;
+        _settingsService.Save(_settings);
+    }
+
+    partial void OnStartMinimizedToTrayChanged(bool value)
+    {
+        if (_loadingSettings) return;
+        _settings.StartMinimizedToTray = value;
+        _settingsService.Save(_settings);
+        if (StartWithWindows)
+            _ = _autoStartService.SetAutoStartEnabledAsync(true, value);
+    }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (_loadingSettings) return;
+        _settings.StartWithWindows = value;
+        _settingsService.Save(_settings);
+        _ = ToggleAutoStartInternalAsync(value);
+    }
+
+    private async Task ToggleAutoStartInternalAsync(bool enable)
+    {
+        var res = await _autoStartService.SetAutoStartEnabledAsync(enable, StartMinimizedToTray);
+        ShowNotice(res.Summary);
+    }
+
+    // Gatilhos de persistência imediata do Overlay
+    partial void OnOverlayLayoutModeIndexChanged(int value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayCornerIndexChanged(int value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayMarginXChanged(double value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayMarginYChanged(double value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayFontSizeChanged(double value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayBackgroundOpacityChanged(double value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayRefreshIntervalMsChanged(int value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayHotkeyNameChanged(string value)
+    {
+        SaveOverlaySettingsAndRefresh();
+        if (!_loadingSettings && !string.IsNullOrWhiteSpace(value))
+            HotkeyChanged?.Invoke(value);
+    }
+    partial void OnOverlayShowFpsChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowLow1FpsChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowMinMaxFpsChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowFrametimeChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuLoadChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuPeakLoadChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuTempChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuClockChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowCpuPeakClockChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowGpuChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowGpuLoadChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowGpuTempChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowGpuVramChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayVramUnitIndexChanged(int value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayShowRamChanged(bool value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayRamUnitIndexChanged(int value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayFpsColorHexChanged(string value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayCpuColorHexChanged(string value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayGpuColorHexChanged(string value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayRamColorHexChanged(string value) => SaveOverlaySettingsAndRefresh();
 
     private void TickSensors()
     {
@@ -245,8 +495,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else if (!_sensorService.NeedsPawnIODriver)
             ShowPawnIOBanner = false;
 
-        if (IsOverlayEnabled && _overlayWindow != null)
-            RefreshOverlayWindow();
+        if (IsOverlayEnabled || SelectedPageIndex == 4)
+            RefreshOverlayAndPreview();
     }
 
     private async Task EvaluateGamesTickAsync()
@@ -255,6 +505,184 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         string? evt = await _gameProfileService.EvaluateRunningGamesAsync(GameProfiles);
         if (!string.IsNullOrWhiteSpace(evt))
             ShowNotice(evt);
+
+        var activeGame = _gameProfileService.ActiveRunningProfile;
+        if (activeGame != null && activeGame.AutoEnableOverlay)
+        {
+            _activeGameOverlayOverride = activeGame.UseCustomOverlay ? activeGame.CustomOverlaySettings : null;
+            if (!IsOverlayEnabled)
+            {
+                _overlayAutoEnabledByGame = true;
+                SetOverlayActive(true);
+            }
+        }
+        else if (activeGame == null && _overlayAutoEnabledByGame)
+        {
+            _overlayAutoEnabledByGame = false;
+            _activeGameOverlayOverride = null;
+            if (IsOverlayEnabled)
+                SetOverlayActive(false);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleRecordHotkey() => IsRecordingHotkey = !IsRecordingHotkey;
+
+    public void ApplyRecordedHotkey(string formattedHotkey)
+    {
+        IsRecordingHotkey = false;
+        OverlayHotkeyName = formattedHotkey;
+        ShowNotice($"Atalho global do Overlay alterado para {formattedHotkey}.");
+    }
+
+    [RelayCommand]
+    private void OpenColorPicker(string? group)
+    {
+        if (string.IsNullOrWhiteSpace(group)) return;
+        _colorPickerTargetGroup = group;
+        string currentHex = group switch
+        {
+            "FPS" => OverlayFpsColorHex,
+            "CPU" => OverlayCpuColorHex,
+            "GPU" => OverlayGpuColorHex,
+            "RAM" => OverlayRamColorHex,
+            _ => "#A8C7FA"
+        };
+        ColorPickerTitle = $"Cor personalizada — {group}";
+        IsColorPickerOpen = true;
+        ColorPickerOpened?.Invoke(currentHex);
+    }
+
+    public void ApplyPickedColor(string hex)
+    {
+        switch (_colorPickerTargetGroup)
+        {
+            case "FPS": OverlayFpsColorHex = hex; break;
+            case "CPU": OverlayCpuColorHex = hex; break;
+            case "GPU": OverlayGpuColorHex = hex; break;
+            case "RAM": OverlayRamColorHex = hex; break;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseColorPicker() => IsColorPickerOpen = false;
+
+    public void MoveOverlaySection(OverlaySectionId source, OverlaySectionId target)
+    {
+        int oldIdx = OverlaySectionOrder.IndexOf(source);
+        int newIdx = OverlaySectionOrder.IndexOf(target);
+        if (oldIdx < 0 || newIdx < 0 || oldIdx == newIdx) return;
+        OverlaySectionOrder.Move(oldIdx, newIdx);
+        SaveOverlaySettingsAndRefresh();
+    }
+
+    [RelayCommand]
+    private void MoveOverlaySectionUp(OverlaySectionId id)
+    {
+        int idx = OverlaySectionOrder.IndexOf(id);
+        if (idx <= 0) return;
+        OverlaySectionOrder.Move(idx, idx - 1);
+        SaveOverlaySettingsAndRefresh();
+    }
+
+    [RelayCommand]
+    private void MoveOverlaySectionDown(OverlaySectionId id)
+    {
+        int idx = OverlaySectionOrder.IndexOf(id);
+        if (idx < 0 || idx >= OverlaySectionOrder.Count - 1) return;
+        OverlaySectionOrder.Move(idx, idx + 1);
+        SaveOverlaySettingsAndRefresh();
+    }
+
+    [RelayCommand]
+    private void ResetOverlayPeaks()
+    {
+        _frameMonitorService.ResetSessionPeaks();
+        _sensorService.ResetSessionPeaks();
+        RefreshOverlayAndPreview();
+        ShowNotice("Valores de Mín/Máx e picos de sessão zerados.");
+    }
+
+    [RelayCommand]
+    private void ResetOverlayToDefaults()
+    {
+        OpenConfirmationModal(
+            "Restaurar padrão do Overlay",
+            "Todas as configurações do Overlay (layout, cores, fonte, opacidade, margens, ordem, sub-métricas e atalho) voltarão ao padrão original.",
+            RiskLevel.Low,
+            () =>
+            {
+                _settings.Overlay = new OverlaySettings();
+                _settingsService.Save(_settings);
+                LoadSettingsIntoProperties();
+                _sensorTimer.Interval = TimeSpan.FromMilliseconds(_settings.Overlay.RefreshIntervalMs);
+                HotkeyChanged?.Invoke(_settings.Overlay.HotkeyName);
+                RefreshOverlayAndPreview();
+                ShowNotice("Configurações do Overlay restauradas para o padrão.");
+                return Task.CompletedTask;
+            },
+            confirmText: "Restaurar padrão");
+    }
+
+    [RelayCommand]
+    private void ToggleOverlay()
+    {
+        _overlayAutoEnabledByGame = false;
+        SetOverlayActive(!IsOverlayEnabled);
+    }
+
+    private void SetOverlayActive(bool active)
+    {
+        IsOverlayEnabled = active;
+        if (active)
+        {
+            _frameMonitorService.Start();
+            _overlayWindow ??= new OverlayWindow();
+            RefreshOverlayAndPreview();
+            ShowNotice($"Overlay pronto (aparecerá automaticamente dentro de jogos · atalho {OverlayHotkeyName}).");
+        }
+        else
+        {
+            _overlayWindow?.Hide();
+            _frameMonitorService.Stop();
+        }
+    }
+
+    private void RefreshOverlayAndPreview()
+    {
+        var effectiveSettings = _activeGameOverlayOverride ?? BuildOverlaySettingsFromProperties();
+        var frameStats = _frameMonitorService.IsRunning ? _frameMonitorService.GetForegroundStats() : null;
+
+        var sections = OverlayRenderBuilder.Build(
+            effectiveSettings,
+            frameStats,
+            CpuCard.PrimaryValue,
+            _sensorService.CpuPeakLoad,
+            CpuCard.TemperatureCelsius,
+            _sensorService.CpuClockGhz,
+            _sensorService.CpuPeakClockGhz,
+            GpuCard.PrimaryValue,
+            GpuCard.TemperatureCelsius,
+            _sensorService.GpuVramUsedGb,
+            _sensorService.GpuVramTotalGb,
+            _sensorService.GpuVramPercent,
+            MemorySnapshot);
+
+        if (IsOverlayEnabled && _overlayWindow != null)
+        {
+            if (frameStats != null)
+            {
+                _overlayWindow.Render(sections, effectiveSettings, frameStats.WindowBounds);
+                if (!_overlayWindow.IsVisible)
+                    _overlayWindow.Show();
+            }
+            else if (_overlayWindow.IsVisible)
+            {
+                _overlayWindow.Hide();
+            }
+        }
+
+        OverlayPreviewUpdated?.Invoke(sections, BuildOverlaySettingsFromProperties());
     }
 
     [RelayCommand]
@@ -509,6 +937,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Priority = priority,
             AffinityMask = mask,
             PurgeStandbyOnLaunch = NewGamePurgeStandby,
+            AutoEnableOverlay = NewGameAutoEnableOverlay,
+            UseCustomOverlay = NewGameUseCurrentOverlayPreset,
+            CustomOverlaySettings = NewGameUseCurrentOverlayPreset ? BuildOverlaySettingsFromProperties().Clone() : null,
             IsEnabled = true
         };
 
@@ -654,7 +1085,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 var (ok, fail) = await _packageCatalogService.InstallSelectedAsync(
                     selected,
-                    msg => App.Current?.Dispatcher.Invoke(() => WingetProgressText = msg));
+                    msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => WingetProgressText = msg));
 
                 WingetProgressText = string.Empty;
                 ShowNotice($"Instalação concluída: {ok} instalado(s), {fail} falha(s).");
@@ -707,7 +1138,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await _networkService.RunContinuousPingAsync(
                 target,
                 count: 20,
-                stats => App.Current?.Dispatcher.Invoke(() =>
+                stats => System.Windows.Application.Current?.Dispatcher.Invoke(() =>
                 {
                     NetPingSummary = $"Enviados: {stats.SentCount}/20 · Média: {stats.AveragePingMs:F1} ms · Jitter: {stats.JitterMs:F1} ms · Perda: {stats.PacketLossPercent:F1}%";
                 }),
@@ -722,6 +1153,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsPingRunning = false;
             _pingCts.Dispose();
             _pingCts = null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RunSpeedTestAsync()
+    {
+        if (IsSpeedTestRunning)
+        {
+            _speedCts?.Cancel();
+            return;
+        }
+
+        _speedCts = new CancellationTokenSource();
+        IsSpeedTestRunning = true;
+        try
+        {
+            var res = await _speedTestService.RunAsync(
+                msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => SpeedTestSummary = msg),
+                _speedCts.Token);
+            SpeedTestSummary = res.Summary;
+        }
+        catch (OperationCanceledException)
+        {
+            SpeedTestSummary = "Teste de velocidade cancelado.";
+        }
+        finally
+        {
+            IsSpeedTestRunning = false;
+            _speedCts.Dispose();
+            _speedCts = null;
         }
     }
 
@@ -813,10 +1274,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         {
                             var installRes = await _updateService.DownloadAndInstallUpdateAsync(
                                 res.InstallerDownloadUrl,
-                                msg => App.Current?.Dispatcher.Invoke(() => BusyMessage = msg));
+                                msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => BusyMessage = msg));
                             ShowNotice(installRes.Summary);
                             if (installRes.Success)
-                                App.Current?.Dispatcher.Invoke(() => App.Current.Shutdown());
+                                System.Windows.Application.Current?.Dispatcher.Invoke(() => System.Windows.Application.Current.Shutdown());
                         },
                         confirmText: "Baixar e instalar");
                 }
@@ -843,51 +1304,59 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task ConfirmModalAsync()
+    private async Task ToggleWeeklyReviewAsync()
     {
-        var action = _pendingModalAction;
-        CloseModal();
-        if (action == null) return;
-
-        IsBusy = true;
-        BusyMessage = "Executando operação...";
-        try
-        {
-            await action();
-        }
-        finally
-        {
-            IsBusy = false;
-            BusyMessage = string.Empty;
-        }
-    }
-
-    [RelayCommand]
-    private void CloseModal()
-    {
-        IsModalOpen = false;
-        _pendingModalAction = null;
-    }
-
-    [RelayCommand]
-    private void DismissNotice()
-    {
-        HasNotice = false;
-        NoticeMessage = string.Empty;
-    }
-
-    private async Task RunMaintenanceCommandInternalAsync(string exe, string args, string title)
-    {
-        MaintenanceOutputLines.Clear();
-        MaintenanceOutputLines.Add($"> {exe} {args}");
-
-        var res = await _maintenanceService.RunMaintenanceCommandAsync(
-            exe,
-            args,
-            title,
-            line => App.Current?.Dispatcher.Invoke(() => MaintenanceOutputLines.Add(line)));
-
+        bool target = !IsWeeklyReviewEnabled;
+        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(target);
+        if (res.Success)
+            IsWeeklyReviewEnabled = target;
         ShowNotice(res.Summary);
+    }
+
+    [RelayCommand]
+    private void ExportProfiles()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Exportar configurações e perfis",
+            Filter = "JSON (*.json)|*.json",
+            FileName = $"pc-control-hub-backup-{DateTime.Now:yyyyMMdd}.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        ProfileExportService.ExportToFile(dlg.FileName, _settings, GameProfiles);
+        ShowNotice($"Configurações exportadas para {dlg.FileName}.");
+    }
+
+    [RelayCommand]
+    private void ImportProfiles()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Importar configurações e perfis",
+            Filter = "JSON (*.json)|*.json"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        var bundle = ProfileExportService.ImportFromFile(dlg.FileName);
+        if (bundle == null)
+        {
+            ShowNotice("Arquivo JSON inválido ou incompatível.");
+            return;
+        }
+
+        _settings.IncludeBetaUpdates = bundle.Settings.IncludeBetaUpdates;
+        _settings.Overlay = bundle.Settings.Overlay ?? new OverlaySettings();
+        _settings.MinimizeToTrayOnClose = bundle.Settings.MinimizeToTrayOnClose;
+        _settings.StartMinimizedToTray = bundle.Settings.StartMinimizedToTray;
+        _settingsService.Save(_settings);
+        LoadSettingsIntoProperties();
+
+        GameProfiles.Clear();
+        foreach (var p in bundle.GameProfiles)
+            GameProfiles.Add(p);
+        _gameProfileService.SaveProfiles(GameProfiles);
+        ShowNotice($"Importados {GameProfiles.Count} perfil(is) de jogos e preferências.");
     }
 
     [RelayCommand]
@@ -936,6 +1405,54 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ModalConfirmText = "Entendi";
         _pendingModalAction = null;
         IsModalOpen = true;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmModalAsync()
+    {
+        var action = _pendingModalAction;
+        CloseModal();
+        if (action == null) return;
+
+        IsBusy = true;
+        BusyMessage = "Executando operação...";
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyMessage = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseModal()
+    {
+        IsModalOpen = false;
+        _pendingModalAction = null;
+    }
+
+    [RelayCommand]
+    private void DismissNotice()
+    {
+        HasNotice = false;
+        NoticeMessage = string.Empty;
+    }
+
+    private async Task RunMaintenanceCommandInternalAsync(string exe, string args, string title)
+    {
+        MaintenanceOutputLines.Clear();
+        MaintenanceOutputLines.Add($"> {exe} {args}");
+
+        var res = await _maintenanceService.RunMaintenanceCommandAsync(
+            exe,
+            args,
+            title,
+            line => System.Windows.Application.Current?.Dispatcher.Invoke(() => MaintenanceOutputLines.Add(line)));
+
+        ShowNotice(res.Summary);
     }
 
     private void OpenConfirmationModal(
@@ -987,139 +1504,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SystemTweaks.Clear();
         foreach (var t in _debloatService.GetTweaks())
             SystemTweaks.Add(t);
-    }
-
-    [RelayCommand]
-    private void ToggleOverlay()
-    {
-        IsOverlayEnabled = !IsOverlayEnabled;
-        if (IsOverlayEnabled)
-        {
-            _frameMonitorService.Start();
-            _overlayWindow ??= new OverlayWindow();
-            RefreshOverlayWindow();
-            _overlayWindow.Show();
-            ShowNotice("Overlay ativado (pressione Alt + O para mostrar/ocultar).");
-        }
-        else
-        {
-            _overlayWindow?.Hide();
-            _frameMonitorService.Stop();
-        }
-    }
-
-    private void RefreshOverlayWindow()
-    {
-        if (_overlayWindow == null) return;
-
-        var rows = new List<(string Label, string Value, bool Highlight)>();
-        var frameStats = _frameMonitorService.GetForegroundStats();
-
-        if (OverlayShowFps)
-        {
-            rows.Add(("FPS", frameStats != null ? $"{frameStats.Fps:F0}" : "—", true));
-            rows.Add(("1% LOW", frameStats != null ? $"{frameStats.Low1Fps:F0}" : "—", false));
-        }
-        if (OverlayShowFrametime)
-            rows.Add(("FRAME", frameStats != null ? $"{frameStats.FrameTimeMs:F1} ms" : "—", false));
-        if (OverlayShowCpu)
-            rows.Add(("CPU", $"{CpuCard.PrimaryValue:F0}% · {CpuCard.FormattedTemperature}", false));
-        if (OverlayShowGpu)
-            rows.Add(("GPU", $"{GpuCard.PrimaryValue:F0}% · {GpuCard.FormattedTemperature}", false));
-        if (OverlayShowRam)
-            rows.Add(("RAM", $"{MemorySnapshot.UsedGb:F1} GB", false));
-
-        if (rows.Count == 0)
-            rows.Add(("OVERLAY", "Sem métricas", false));
-
-        var corner = OverlayCornerIndex switch
-        {
-            1 => OverlayCorner.TopRight,
-            2 => OverlayCorner.BottomLeft,
-            3 => OverlayCorner.BottomRight,
-            _ => OverlayCorner.TopLeft
-        };
-        _overlayWindow.UpdateMetrics(rows, corner);
-    }
-
-    [RelayCommand]
-    private async Task RunSpeedTestAsync()
-    {
-        if (IsSpeedTestRunning)
-        {
-            _speedCts?.Cancel();
-            return;
-        }
-
-        _speedCts = new CancellationTokenSource();
-        IsSpeedTestRunning = true;
-        try
-        {
-            var res = await _speedTestService.RunAsync(
-                msg => App.Current?.Dispatcher.Invoke(() => SpeedTestSummary = msg),
-                _speedCts.Token);
-            SpeedTestSummary = res.Summary;
-        }
-        catch (OperationCanceledException)
-        {
-            SpeedTestSummary = "Teste de velocidade cancelado.";
-        }
-        finally
-        {
-            IsSpeedTestRunning = false;
-            _speedCts.Dispose();
-            _speedCts = null;
-        }
-    }
-
-    [RelayCommand]
-    private async Task ToggleWeeklyReviewAsync()
-    {
-        bool target = !IsWeeklyReviewEnabled;
-        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(target);
-        if (res.Success)
-            IsWeeklyReviewEnabled = target;
-        ShowNotice(res.Summary);
-    }
-
-    [RelayCommand]
-    private void ExportProfiles()
-    {
-        var dlg = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Exportar configurações e perfis",
-            Filter = "JSON (*.json)|*.json",
-            FileName = $"pc-control-hub-backup-{DateTime.Now:yyyyMMdd}.json"
-        };
-        if (dlg.ShowDialog() != true) return;
-
-        ProfileExportService.ExportToFile(dlg.FileName, _settings, GameProfiles);
-        ShowNotice($"Configurações exportadas para {dlg.FileName}.");
-    }
-
-    [RelayCommand]
-    private void ImportProfiles()
-    {
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Importar configurações e perfis",
-            Filter = "JSON (*.json)|*.json"
-        };
-        if (dlg.ShowDialog() != true) return;
-
-        var bundle = ProfileExportService.ImportFromFile(dlg.FileName);
-        if (bundle == null)
-        {
-            ShowNotice("Arquivo JSON inválido ou incompatível.");
-            return;
-        }
-
-        IncludeBetaUpdates = bundle.Settings.IncludeBetaUpdates;
-        GameProfiles.Clear();
-        foreach (var p in bundle.GameProfiles)
-            GameProfiles.Add(p);
-        _gameProfileService.SaveProfiles(GameProfiles);
-        ShowNotice($"Importados {GameProfiles.Count} perfil(is) de jogos e preferências.");
     }
 
     public void Dispose()

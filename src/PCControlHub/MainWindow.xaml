@@ -38,22 +38,12 @@
                 <TextBlock DockPanel.Dock="Top" Text="WORKSPACE" Margin="22,8,22,10"
                            FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
 
-                <Border DockPanel.Dock="Bottom" Margin="14,12,14,18" Padding="14"
+                <Border DockPanel.Dock="Bottom" Margin="14,12,14,18" Padding="14,10"
                         Style="{StaticResource PanelCardStyle}">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                            <Ellipse Width="6" Height="6" Fill="{StaticResource SuccessBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="SISTEMA NATIVO" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource SuccessBrush}" />
-                        </StackPanel>
-                        <TextBlock Text="Você está no controle. Nenhuma alteração sem confirmação."
-                                   TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="{StaticResource MutedBrush}" />
-                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0">
-                            <DockPanel>
-                                <TextBlock Text="{Binding AppVersionText}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource MutedBrush}" />
-                                <TextBlock Text="WINDOWS" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
-                            </DockPanel>
-                        </Border>
-                    </StackPanel>
+                    <DockPanel>
+                        <TextBlock Text="{Binding AppVersionText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="WINDOWS" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                    </DockPanel>
                 </Border>
 
                 <StackPanel Margin="12,0">
@@ -70,9 +60,12 @@
                         <TextBlock Text="Instalar Apps" />
                     </RadioButton>
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="4" Checked="OnNavChecked">
-                        <TextBlock Text="Ferramentas &amp; Testes" />
+                        <TextBlock Text="Overlay" />
                     </RadioButton>
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="5" Checked="OnNavChecked">
+                        <TextBlock Text="Ferramentas &amp; Testes" />
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="6" Checked="OnNavChecked">
                         <TextBlock Text="Configurações &amp; Logs" />
                     </RadioButton>
                 </StackPanel>
@@ -544,7 +537,11 @@
 
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Salvar perfil" Command="{Binding AddGameProfileCommand}" />
-                                        <CheckBox Content="Limpar memória standby ao iniciar o jogo" IsChecked="{Binding NewGamePurgeStandby}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <CheckBox Content="Limpar standby RAM ao iniciar" IsChecked="{Binding NewGamePurgeStandby}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
+                                            <CheckBox Content="Ligar Overlay automaticamente" IsChecked="{Binding NewGameAutoEnableOverlay}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
+                                            <CheckBox Content="Salvar preset atual do Overlay neste jogo" IsChecked="{Binding NewGameUseCurrentOverlayPreset}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
+                                        </WrapPanel>
                                     </DockPanel>
                                 </StackPanel>
                             </Border>
@@ -852,13 +849,288 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <!-- ==================== PÁGINA 4: FERRAMENTAS & TESTES ==================== -->
+                    <!-- ==================== PÁGINA 4: OVERLAY (DEDICADA) ==================== -->
                     <StackPanel>
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding SelectedPageIndex}" Value="4">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <!-- Barra de controle + Preview ao vivo (100% dados reais) -->
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Pré-visualização ao vivo (dados reais do sistema)" FontSize="15.5" FontWeight="SemiBold" />
+                                        <TextBlock Text="Compatível com anti-cheats (ETW sem injeção de DLL, modo Borderless). Todas as opções são salvas automaticamente."
+                                                   FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Top">
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Restaurar padrão" Command="{Binding ResetOverlayToDefaultsCommand}" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Zerar Mín/Máx" Command="{Binding ResetOverlayPeaksCommand}" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="{Binding OverlayButtonText}" Command="{Binding ToggleOverlayCommand}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Background="#090B0E" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="18" MinHeight="64">
+                                    <Border x:Name="OverlayPreviewBox" CornerRadius="6" Padding="12,7" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <ContentControl x:Name="OverlayPreviewHost" />
+                                    </Border>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Aparência, Posição, Atalho & Ordem -->
+                        <Grid Margin="0,0,0,18">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <StackPanel>
+                                    <TextBlock Text="Layout &amp; Posição" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" />
+
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Modo de visualização" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <ComboBox SelectedIndex="{Binding OverlayLayoutModeIndex}" Padding="10,7">
+                                                <ComboBoxItem Content="Barra Horizontal" />
+                                                <ComboBoxItem Content="Lista Vertical" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Canto da tela" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <ComboBox SelectedIndex="{Binding OverlayCornerIndex}" Padding="10,7">
+                                                <ComboBoxItem Content="Superior Esquerdo" />
+                                                <ComboBoxItem Content="Superior Direito" />
+                                                <ComboBoxItem Content="Inferior Esquerdo" />
+                                                <ComboBoxItem Content="Inferior Direito" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Atalho global (personalizável)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}"
+                                                        Content="{Binding HotkeyRecordButtonText}" Command="{Binding ToggleRecordHotkeyCommand}"
+                                                        Padding="10,6" MinHeight="34" Margin="6,0,0,0" />
+                                                <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
+                                                    <TextBlock Text="{Binding OverlayHotkeyName}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" VerticalAlignment="Center" />
+                                                </Border>
+                                            </DockPanel>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="{Binding OverlayRefreshIntervalMs, StringFormat={}Intervalo: {0} ms}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <Slider Minimum="250" Maximum="2000" TickFrequency="250" IsSnapToTickEnabled="True" Value="{Binding OverlayRefreshIntervalMs}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding OverlayFontSize, StringFormat={}Tamanho da fonte: {0:F1} px}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,4" />
+                                    <Slider Minimum="10" Maximum="22" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding OverlayFontSize}" Margin="0,0,0,10" />
+
+                                    <TextBlock Text="{Binding OverlayBackgroundOpacity, StringFormat={}Opacidade do fundo: {0:P0}}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding OverlayBackgroundOpacity}" Margin="0,0,0,10" />
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding OverlayMarginX, StringFormat={}Margem X: {0:F0} px}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <Slider Minimum="0" Maximum="200" Value="{Binding OverlayMarginX}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="{Binding OverlayMarginY, StringFormat={}Margem Y: {0:F0} px}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
+                                            <Slider Minimum="0" Maximum="200" Value="{Binding OverlayMarginY}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}" Padding="20">
+                                <StackPanel>
+                                    <TextBlock Text="Cores por Grupo &amp; Ordem dos Blocos" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" />
+
+                                    <Grid Margin="0,0,0,14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="10" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" HorizontalContentAlignment="Left"
+                                                Command="{Binding OpenColorPickerCommand}" CommandParameter="FPS">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="16" Height="16" CornerRadius="4" Background="{Binding OverlayFpsColorHex}" Margin="0,0,8,0" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" />
+                                                <TextBlock Text="FPS · " FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding OverlayFpsColorHex}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Row="0" Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" HorizontalContentAlignment="Left"
+                                                Command="{Binding OpenColorPickerCommand}" CommandParameter="CPU">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="16" Height="16" CornerRadius="4" Background="{Binding OverlayCpuColorHex}" Margin="0,0,8,0" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" />
+                                                <TextBlock Text="CPU · " FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding OverlayCpuColorHex}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Row="2" Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" HorizontalContentAlignment="Left"
+                                                Command="{Binding OpenColorPickerCommand}" CommandParameter="GPU">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="16" Height="16" CornerRadius="4" Background="{Binding OverlayGpuColorHex}" Margin="0,0,8,0" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" />
+                                                <TextBlock Text="GPU · " FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding OverlayGpuColorHex}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Row="2" Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" HorizontalContentAlignment="Left"
+                                                Command="{Binding OpenColorPickerCommand}" CommandParameter="RAM">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border Width="16" Height="16" CornerRadius="4" Background="{Binding OverlayRamColorHex}" Margin="0,0,8,0" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" />
+                                                <TextBlock Text="RAM · " FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding OverlayRamColorHex}" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                    <TextBlock Text="Ordem de exibição (clique e arraste)" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,6" />
+                                    <ItemsControl x:Name="OverlayOrderList" ItemsSource="{Binding OverlaySectionOrder}"
+                                                  PreviewMouseMove="OnOverlayOrderListMouseMove"
+                                                  PreviewMouseLeftButtonUp="OnOverlayOrderListMouseUp"
+                                                  LostMouseCapture="OnOverlayOrderListMouseUp">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                                        CornerRadius="6" Padding="12,10" Margin="0,0,0,6" Cursor="SizeNS"
+                                                        PreviewMouseLeftButtonDown="OnOverlaySectionMouseDown">
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Text="⋮⋮" Foreground="{StaticResource MutedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Sub-métricas individuais (MSI Afterburner style) -->
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20">
+                            <StackPanel>
+                                <TextBlock Text="Métricas &amp; Sub-métricas (ativar/desativar individualmente)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="14" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- FPS -->
+                                    <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <CheckBox Content="Mostrar bloco FPS" IsChecked="{Binding OverlayShowFps}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                            <WrapPanel>
+                                                <CheckBox Content="1% Low" IsChecked="{Binding OverlayShowLow1Fps}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Mín / Máx (↓ ↑)" IsChecked="{Binding OverlayShowMinMaxFps}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Frametime (ms)" IsChecked="{Binding OverlayShowFrametime}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- CPU -->
+                                    <Border Grid.Row="0" Grid.Column="2" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <CheckBox Content="Mostrar bloco CPU" IsChecked="{Binding OverlayShowCpu}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                            <WrapPanel>
+                                                <CheckBox Content="Uso (%)" IsChecked="{Binding OverlayShowCpuLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Pico Uso (↑%)" IsChecked="{Binding OverlayShowCpuPeakLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Temp (°C)" IsChecked="{Binding OverlayShowCpuTemp}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Clock (GHz)" IsChecked="{Binding OverlayShowCpuClock}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Pico Clock (↑GHz)" IsChecked="{Binding OverlayShowCpuPeakClock}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- GPU -->
+                                    <Border Grid.Row="2" Grid.Column="0" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <CheckBox Content="Mostrar bloco GPU" IsChecked="{Binding OverlayShowGpu}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,8" />
+                                            <WrapPanel Margin="0,0,0,8">
+                                                <CheckBox Content="Uso (%)" IsChecked="{Binding OverlayShowGpuLoad}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="Temp (°C)" IsChecked="{Binding OverlayShowGpuTemp}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                                <CheckBox Content="VRAM" IsChecked="{Binding OverlayShowGpuVram}" Foreground="{StaticResource MutedBrush}" Margin="0,0,14,6" />
+                                            </WrapPanel>
+                                            <DockPanel>
+                                                <TextBlock Text="Unidade VRAM:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <ComboBox SelectedIndex="{Binding OverlayVramUnitIndex}" Width="140" HorizontalAlignment="Left" Padding="8,5">
+                                                    <ComboBoxItem Content="GB (usada/total)" />
+                                                    <ComboBoxItem Content="Porcentagem (%)" />
+                                                </ComboBox>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- RAM -->
+                                    <Border Grid.Row="2" Grid.Column="2" Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <CheckBox Content="Mostrar bloco RAM" IsChecked="{Binding OverlayShowRam}" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
+                                            <DockPanel>
+                                                <TextBlock Text="Unidade RAM:" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <ComboBox SelectedIndex="{Binding OverlayRamUnitIndex}" Width="140" HorizontalAlignment="Left" Padding="8,5">
+                                                    <ComboBoxItem Content="GB (usada/total)" />
+                                                    <ComboBoxItem Content="Porcentagem (%)" />
+                                                </ComboBox>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ==================== PÁGINA 5: FERRAMENTAS & TESTES ==================== -->
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="5">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -944,114 +1216,116 @@
                             </Border>
                         </Grid>
 
-                        <!-- Overlay de Jogo & Teste de Velocidade -->
-                        <Grid Margin="0,18,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="18" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <Border Grid.Column="0" Style="{StaticResource PanelCardStyle}" Padding="20">
-                                <StackPanel>
-                                    <Grid Margin="0,0,0,12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock Text="Overlay de Jogo (ETW · Alt + O)" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                            <TextBlock Text="Compatível com anti-cheats (sem injeção de DLL, modo Borderless)." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource PrimaryButtonStyle}" Content="{Binding OverlayButtonText}" Command="{Binding ToggleOverlayCommand}" Margin="14,0,0,0" VerticalAlignment="Top" />
-                                    </Grid>
-
-                                    <WrapPanel Margin="0,6,0,12">
-                                        <CheckBox Content="FPS / 1% Low" IsChecked="{Binding OverlayShowFps}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
-                                        <CheckBox Content="Frametime" IsChecked="{Binding OverlayShowFrametime}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
-                                        <CheckBox Content="CPU" IsChecked="{Binding OverlayShowCpu}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
-                                        <CheckBox Content="GPU" IsChecked="{Binding OverlayShowGpu}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
-                                        <CheckBox Content="RAM" IsChecked="{Binding OverlayShowRam}" Foreground="{StaticResource InkBrush}" Margin="0,0,14,6" />
-                                    </WrapPanel>
-
-                                    <DockPanel>
-                                        <TextBlock Text="Posição na tela:" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                        <ComboBox SelectedIndex="{Binding OverlayCornerIndex}" Width="190" HorizontalAlignment="Left">
-                                            <ComboBoxItem Content="Superior Esquerdo" />
-                                            <ComboBoxItem Content="Superior Direito" />
-                                            <ComboBoxItem Content="Inferior Esquerdo" />
-                                            <ComboBoxItem Content="Inferior Direito" />
-                                        </ComboBox>
-                                    </DockPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <Border Grid.Column="2" Style="{StaticResource PanelCardStyle}" Padding="20">
-                                <StackPanel>
-                                    <DockPanel Margin="0,0,0,12">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Medir velocidade" Command="{Binding RunSpeedTestCommand}" />
-                                        <StackPanel>
-                                            <TextBlock Text="Teste de Velocidade (Mbps)" FontSize="15" FontWeight="SemiBold" />
-                                            <TextBlock Text="Download, Upload e Latência base." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
-                                        <TextBlock Text="{Binding SpeedTestSummary}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
-                                    </Border>
-                                </StackPanel>
-                            </Border>
-                        </Grid>
+                        <!-- Teste de Velocidade -->
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,18,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Medir velocidade" Command="{Binding RunSpeedTestCommand}" />
+                                    <StackPanel>
+                                        <TextBlock Text="Teste de Velocidade (Mbps)" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock Text="Download, Upload e Latência base." FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                    <TextBlock Text="{Binding SpeedTestSummary}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
-                    <!-- ==================== PÁGINA 5: CONFIGURAÇÕES & LOGS ==================== -->
+                    <!-- ==================== PÁGINA 6: CONFIGURAÇÕES & LOGS ==================== -->
                     <StackPanel>
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="5">
+                                    <DataTrigger Binding="{Binding SelectedPageIndex}" Value="6">
                                         <Setter Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
 
-                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,20">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Verificar atualizações"
-                                            Command="{Binding CheckUpdatesCommand}" />
-                                    <StackPanel>
-                                        <TextBlock FontSize="15" FontWeight="SemiBold">
-                                            <Run Text="{Binding ProductTitle, Mode=OneWay}" />
-                                            <Run Text=" · " />
-                                            <Run Text="{Binding AppVersionText, Mode=OneWay}" />
-                                        </TextBlock>
-                                        <TextBlock Text="Atualizações verificadas via GitHub Releases. Logs salvos localmente em %LOCALAPPDATA%\PCControlHub."
-                                                   Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <CheckBox Content="Incluir versões Beta (pré-lançamentos) ao verificar atualizações"
-                                          IsChecked="{Binding IncludeBetaUpdates}"
-                                          Foreground="{StaticResource InkBrush}" Margin="0,14,0,14" />
-
-                                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
-                                    <DockPanel>
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Alternar Revisão Semanal" Command="{Binding ToggleWeeklyReviewCommand}" Margin="0,0,8,0" />
-                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exportar JSON" Command="{Binding ExportProfilesCommand}" Margin="0,0,8,0" />
-                                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Importar JSON" Command="{Binding ImportProfilesCommand}" />
-                                        </StackPanel>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Automação &amp; Backup de Perfis" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding IsWeeklyReviewEnabled, StringFormat={}Revisão Semanal (Domingos 10:00): {0}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
+                        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,20">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="SettingsTabs" IsChecked="True" Tag="0" Checked="OnSettingsTabChecked" Content="Geral &amp; Sistema" />
+                                <RadioButton Style="{StaticResource SubTabStyle}" GroupName="SettingsTabs" Tag="1" Checked="OnSettingsTabChecked" Content="Histórico &amp; Logs" />
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource PanelCardStyle}">
+                        <!-- Sub-aba 0: Geral & Sistema -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSettingsTabIndex}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <TextBlock Text="Inicialização &amp; Bandeja do Sistema" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,12" />
+                                    <CheckBox Content="Iniciar com o Windows"
+                                              IsChecked="{Binding StartWithWindows}" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
+                                    <CheckBox Content="Minimizar para a bandeja de aplicativos ao fechar a janela"
+                                              IsChecked="{Binding MinimizeToTrayOnClose}" Foreground="{StaticResource InkBrush}" Margin="0,0,0,10" />
+                                    <CheckBox Content="Iniciar minimizado na bandeja do sistema"
+                                              IsChecked="{Binding StartMinimizedToTray}" Foreground="{StaticResource InkBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Verificar atualizações"
+                                                Command="{Binding CheckUpdatesCommand}" />
+                                        <StackPanel>
+                                            <TextBlock FontSize="15" FontWeight="SemiBold">
+                                                <Run Text="{Binding ProductTitle, Mode=OneWay}" />
+                                                <Run Text=" · " />
+                                                <Run Text="{Binding AppVersionText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="Atualizações verificadas via GitHub Releases. Logs salvos localmente em %LOCALAPPDATA%\PCControlHub."
+                                                       Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <CheckBox Content="Incluir versões Beta (pré-lançamentos) ao verificar atualizações"
+                                              IsChecked="{Binding IncludeBetaUpdates}"
+                                              Foreground="{StaticResource InkBrush}" Margin="0,14,0,14" />
+
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Alternar Revisão Semanal" Command="{Binding ToggleWeeklyReviewCommand}" Margin="0,0,8,0" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exportar JSON" Command="{Binding ExportProfilesCommand}" Margin="0,0,8,0" />
+                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Importar JSON" Command="{Binding ImportProfilesCommand}" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Automação &amp; Backup de Perfis" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding IsWeeklyReviewEnabled, StringFormat={}Revisão Semanal (Domingos 10:00): {0}}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Sub-aba 1: Histórico & Logs -->
+                        <Border>
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource PanelCardStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedSettingsTabIndex}" Value="1">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
                             <StackPanel>
                                 <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="20">
                                     <TextBlock Text="Histórico auditável de alterações" FontSize="15" FontWeight="SemiBold" />
@@ -1086,6 +1360,21 @@
 
                 </StackPanel>
             </ScrollViewer>
+        </Grid>
+
+        <!-- MODAL DE COLOR PICKER (ESTILO GOOGLE) -->
+        <Grid Grid.ColumnSpan="2"
+              Background="#BF000000"
+              Visibility="{Binding IsColorPickerOpen, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource PanelCardStyle}" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+                <StackPanel>
+                    <TextBlock Text="{Binding ColorPickerTitle}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,14" />
+                    <controls:HsvColorPicker x:Name="ColorPickerControl" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Concluir" Command="{Binding CloseColorPickerCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- MODAL DE CONFIRMAÇÃO -->

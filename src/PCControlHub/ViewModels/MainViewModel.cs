@@ -988,6 +988,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             });
     }
 
+    public async Task PurgeStandbyMemoryDirectAsync()
+    {
+        var res = await _memoryService.PurgeStandbyListAsync();
+        MemorySnapshot = _memoryService.GetSnapshot();
+        EvaluateHealth();
+        ShowNotice(res.Message, !res.Success);
+    }
+
     [RelayCommand]
     private void AddGameProfile()
     {

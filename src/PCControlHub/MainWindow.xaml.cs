@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         _trayService.Initialize();
         _trayService.RestoreRequested += () => Dispatcher.Invoke(RestoreFromTray);
         _trayService.ToggleOverlayRequested += () => Dispatcher.Invoke(() => _viewModel.ToggleOverlayCommand.Execute(null));
+        _trayService.CleanRamRequested += () => Dispatcher.Invoke(() => _ = _viewModel.PurgeStandbyMemoryDirectAsync());
         _trayService.ExitRequested += () => Dispatcher.Invoke(() =>
         {
             _forceExit = true;
@@ -86,7 +87,6 @@ public partial class MainWindow : Window
             e.Cancel = true;
             Hide();
             ShowInTaskbar = false;
-            _trayService.ShowBalloon(AppInfo.ProductName, "Minimizado para a bandeja do sistema.");
         }
     }
 

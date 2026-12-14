@@ -10,6 +10,7 @@ public sealed class TrayIconService : IDisposable
 
     public event Action? RestoreRequested;
     public event Action? ToggleOverlayRequested;
+    public event Action? CleanRamRequested;
     public event Action? ExitRequested;
 
     public void Initialize()
@@ -30,6 +31,7 @@ public sealed class TrayIconService : IDisposable
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Abrir PC Control Hub", null, (_, _) => RestoreRequested?.Invoke());
         menu.Items.Add("Ligar / Desligar Overlay", null, (_, _) => ToggleOverlayRequested?.Invoke());
+        menu.Items.Add("Limpar memória RAM", null, (_, _) => CleanRamRequested?.Invoke());
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Sair", null, (_, _) => ExitRequested?.Invoke());
 
@@ -41,11 +43,6 @@ public sealed class TrayIconService : IDisposable
             Visible = true
         };
         _notifyIcon.DoubleClick += (_, _) => RestoreRequested?.Invoke();
-    }
-
-    public void ShowBalloon(string title, string text)
-    {
-        _notifyIcon?.ShowBalloonTip(2500, title, text, Forms.ToolTipIcon.Info);
     }
 
     public void Dispose()

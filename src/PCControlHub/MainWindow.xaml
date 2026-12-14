@@ -28,7 +28,8 @@
                 BorderThickness="0,0,1,0">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,26,22,22">
-                    <Image Source="app.ico" Width="34" Height="34" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Image Source="Assets/app-icon.png" Width="34" Height="34" Margin="0,0,12,0"
+                           RenderOptions.BitmapScalingMode="HighQuality" SnapsToDevicePixels="True" UseLayoutRounding="True" />
                     <TextBlock Text="{Binding ProductTitle}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
                 </StackPanel>
 

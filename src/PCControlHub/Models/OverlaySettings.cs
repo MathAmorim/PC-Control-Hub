@@ -25,8 +25,8 @@ public sealed class OverlaySettings
 {
     public OverlayLayoutMode LayoutMode { get; set; } = OverlayLayoutMode.HorizontalStrip;
     public int CornerIndex { get; set; } = 0; // 0=TL, 1=TR, 2=BL, 3=BR
-    public double MarginX { get; set; } = 18;
-    public double MarginY { get; set; } = 18;
+    public double MarginX { get; set; } = 8;
+    public double MarginY { get; set; } = 8;
     public double FontSize { get; set; } = 12.5;
     public double BackgroundOpacity { get; set; } = 0.78; // 0.0 a 1.0
     public int RefreshIntervalMs { get; set; } = 1000;

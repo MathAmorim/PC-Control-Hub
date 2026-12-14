@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 using PCControlHub.Models;
@@ -8,6 +10,27 @@ namespace PCControlHub.Services;
 public sealed partial class MaintenanceService
 {
     private readonly AuditLoggerService _logger;
+
+    static MaintenanceService()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    }
+
+    public static Encoding GetConsoleOutputEncoding(string fileName)
+    {
+        string exe = Path.GetFileNameWithoutExtension(fileName);
+        if (string.Equals(exe, "sfc", StringComparison.OrdinalIgnoreCase))
+            return Encoding.Unicode;
+
+        try
+        {
+            return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
+        }
+        catch
+        {
+            return Encoding.UTF8;
+        }
+    }
 
     public MaintenanceService(AuditLoggerService logger)
     {
@@ -114,6 +137,7 @@ public sealed partial class MaintenanceService
     {
         try
         {
+            var outputEncoding = GetConsoleOutputEncoding(fileName);
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
@@ -122,20 +146,22 @@ public sealed partial class MaintenanceService
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
+                StandardOutputEncoding = outputEncoding,
+                StandardErrorEncoding = outputEncoding
             };
 
             using var process = new Process { StartInfo = psi };
             process.OutputDataReceived += (_, e) =>
             {
-                if (!string.IsNullOrWhiteSpace(e.Data))
-                    onOutputLine(e.Data);
+                string? clean = e.Data?.Replace("\0", string.Empty);
+                if (!string.IsNullOrWhiteSpace(clean))
+                    onOutputLine(clean);
             };
             process.ErrorDataReceived += (_, e) =>
             {
-                if (!string.IsNullOrWhiteSpace(e.Data))
-                    onOutputLine($"[ERR] {e.Data}");
+                string? clean = e.Data?.Replace("\0", string.Empty);
+                if (!string.IsNullOrWhiteSpace(clean))
+                    onOutputLine($"[ERR] {clean}");
             };
 
             if (!process.Start())
@@ -172,6 +198,7 @@ public sealed partial class MaintenanceService
     {
         try
         {
+            var outputEncoding = GetConsoleOutputEncoding(fileName);
             var psi = new ProcessStartInfo
             {
                 FileName = fileName,
@@ -179,7 +206,9 @@ public sealed partial class MaintenanceService
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                CreateNoWindow = true
+                CreateNoWindow = true,
+                StandardOutputEncoding = outputEncoding,
+                StandardErrorEncoding = outputEncoding
             };
 
             using var process = Process.Start(psi);

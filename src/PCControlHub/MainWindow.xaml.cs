@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using PCControlHub.Models;
 using PCControlHub.Services;
 using PCControlHub.ViewModels;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     private readonly TrayIconService _trayService = new();
     private bool _forceExit;
     private OverlaySectionId? _draggedSection;
+    private WindowState _lastNonMinimizedState = WindowState.Normal;
 
     public MainWindow(bool startMinimized = false)
     {
@@ -51,6 +53,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) => await _viewModel.InitializeAsync();
         Deactivated += (_, _) => UnlockMouseIfLocked();
+        StateChanged += OnWindowStateChanged;
         PreviewKeyDown += OnWindowPreviewKeyDown;
         Closing += OnWindowClosing;
         Closed += (_, _) =>
@@ -61,11 +64,17 @@ public partial class MainWindow : Window
             _viewModel.Dispose();
         };
 
+        _lastNonMinimizedState = _viewModel.IsWindowMaximized ? WindowState.Maximized : WindowState.Normal;
+
         if (startMinimized)
         {
             ShowInTaskbar = false;
             WindowState = WindowState.Minimized;
             _ = _viewModel.InitializeAsync();
+        }
+        else if (_viewModel.IsWindowMaximized)
+        {
+            WindowState = WindowState.Maximized;
         }
     }
 
@@ -90,11 +99,20 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RestoreFromTray()
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState != WindowState.Minimized)
+        {
+            _lastNonMinimizedState = WindowState;
+            _viewModel.IsWindowMaximized = WindowState == WindowState.Maximized;
+        }
+    }
+
+    public void RestoreFromTray()
     {
         ShowInTaskbar = true;
         Show();
-        WindowState = WindowState.Normal;
+        WindowState = _lastNonMinimizedState;
         Activate();
     }
 
@@ -126,18 +144,22 @@ public partial class MainWindow : Window
 
     private void OnToggleMouseLockClick(object sender, RoutedEventArgs e)
     {
-        if (_mouseLockService.IsLocked)
+        if (_mouseLockService.IsLocked || _viewModel.IsMouseLocked)
         {
             UnlockMouseIfLocked();
+            return;
         }
-        else if (_mouseLockService.LockToElement(MouseTestArea))
+
+        _viewModel.IsMouseLocked = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            _viewModel.IsMouseLocked = true;
-        }
-        else
-        {
-            _viewModel.ReportError(AppErrorCode.MouseLockFailed);
-        }
+            if (!_viewModel.IsMouseLocked) return;
+            if (!_mouseLockService.LockToElement(MouseTestExpandedArea))
+            {
+                _viewModel.IsMouseLocked = false;
+                _viewModel.ReportError(AppErrorCode.MouseLockFailed);
+            }
+        });
     }
 
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
@@ -171,8 +193,9 @@ public partial class MainWindow : Window
 
     private void UnlockMouseIfLocked()
     {
-        if (!_mouseLockService.IsLocked) return;
-        _mouseLockService.Unlock();
+        if (!_mouseLockService.IsLocked && !_viewModel.IsMouseLocked) return;
+        if (_mouseLockService.IsLocked)
+            _mouseLockService.Unlock();
         _viewModel.IsMouseLocked = false;
     }
 

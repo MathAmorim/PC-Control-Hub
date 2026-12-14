@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.1.1-beta.1", AppInfo.Version);
+        Assert.Equal("1.1.1", AppInfo.Version);
     }
 
     [Fact]
@@ -114,6 +114,13 @@ public sealed class CoreServicesTests
         Assert.Equal(
             "\"C:\\Program Files\\PCControlHub\\PCControlHub.exe\" --minimized",
             AutoStartService.BuildRunCommand(@"C:\Program Files\PCControlHub\PCControlHub.exe", startMinimized: true));
+    }
+
+    [Fact]
+    public void MaintenanceService_SelectsUnicodeForSfcAndOemForOtherConsoleTools()
+    {
+        Assert.Equal(System.Text.Encoding.Unicode, MaintenanceService.GetConsoleOutputEncoding("sfc.exe"));
+        Assert.NotEqual(System.Text.Encoding.UTF8, MaintenanceService.GetConsoleOutputEncoding("ipconfig.exe"));
     }
 
     [Fact]

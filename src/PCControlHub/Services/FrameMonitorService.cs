@@ -113,7 +113,17 @@ public sealed class FrameMonitorService : IDisposable
         if (snapshot == null) return null;
 
         GameWindowBounds? bounds = null;
-        if (GetWindowRect(hwnd, out RECT rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
+        if (GetClientRect(hwnd, out RECT clientRect) && clientRect.Right > clientRect.Left && clientRect.Bottom > clientRect.Top)
+        {
+            var topLeft = new POINT { X = clientRect.Left, Y = clientRect.Top };
+            var bottomRight = new POINT { X = clientRect.Right, Y = clientRect.Bottom };
+            if (ClientToScreen(hwnd, ref topLeft) && ClientToScreen(hwnd, ref bottomRight)
+                && bottomRight.X > topLeft.X && bottomRight.Y > topLeft.Y)
+            {
+                bounds = new GameWindowBounds(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y);
+            }
+        }
+        if (bounds == null && GetWindowRect(hwnd, out RECT rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
             bounds = new GameWindowBounds(rect.Left, rect.Top, rect.Right, rect.Bottom);
 
         lock (_lock)
@@ -221,6 +231,13 @@ public sealed class FrameMonitorService : IDisposable
     public void Dispose() => Stop();
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct RECT
     {
         public int Left;
@@ -234,6 +251,14 @@ public sealed class FrameMonitorService : IDisposable
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

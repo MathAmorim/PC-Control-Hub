@@ -234,6 +234,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public double ScoreStrokeDashOffset => 383.27 * (1.0 - Math.Clamp(HealthScore, 0, 100) / 100.0);
 
+    public bool IsWindowMaximized
+    {
+        get => _settings.IsWindowMaximized;
+        set
+        {
+            if (_settings.IsWindowMaximized == value) return;
+            _settings.IsWindowMaximized = value;
+            _settingsService.Save(_settings);
+        }
+    }
+
     public MainViewModel()
     {
         _auditLogger = new AuditLoggerService();

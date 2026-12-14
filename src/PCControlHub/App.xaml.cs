@@ -12,6 +12,8 @@ namespace PCControlHub;
 
 public partial class App : Application
 {
+    private SingleInstanceService? _singleInstance;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         RegisterGlobalExceptionHandlers();
@@ -19,6 +21,15 @@ public partial class App : Application
 
         try
         {
+            bool isScheduledCleanup = e.Args.Any(a => string.Equals(a, "--scheduled-cleanup", StringComparison.OrdinalIgnoreCase));
+
+            if (!isScheduledCleanup && SingleInstanceService.IsAlreadyRunning())
+            {
+                new SingleInstanceService().NotifyExistingInstanceToRestore();
+                Shutdown(0);
+                return;
+            }
+
             if (!IsRunningAsAdministrator() && !e.Args.Any(a => string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
             {
                 RelaunchElevated(e.Args);
@@ -26,9 +37,19 @@ public partial class App : Application
                 return;
             }
 
-            if (e.Args.Any(a => string.Equals(a, "--scheduled-cleanup", StringComparison.OrdinalIgnoreCase)))
+            if (isScheduledCleanup)
             {
                 await RunScheduledCleanupAsync();
+                Shutdown(0);
+                return;
+            }
+
+            _singleInstance = new SingleInstanceService();
+            if (!_singleInstance.TryAcquirePrimary())
+            {
+                _singleInstance.NotifyExistingInstanceToRestore();
+                _singleInstance.Dispose();
+                _singleInstance = null;
                 Shutdown(0);
                 return;
             }
@@ -36,6 +57,7 @@ public partial class App : Application
             bool startMinimized = e.Args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
 
             var window = new MainWindow(startMinimized);
+            _singleInstance.AttachRestoreHook(window, () => Dispatcher.Invoke(window.RestoreFromTray));
             MainWindow = window;
             if (!startMinimized)
                 window.Show();
@@ -45,6 +67,13 @@ public partial class App : Application
             ShowErrorDialog(AppErrorCode.StartupFailure, ex);
             Shutdown(1);
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _singleInstance?.Dispose();
+        _singleInstance = null;
+        base.OnExit(e);
     }
 
     private void RegisterGlobalExceptionHandlers()

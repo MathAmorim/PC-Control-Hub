@@ -11,6 +11,7 @@ public sealed class AppSettingsData
     public bool StartWithWindows { get; set; }
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartMinimizedToTray { get; set; }
+    public bool IsWindowMaximized { get; set; }
     public OverlaySettings Overlay { get; set; } = new();
 }
 

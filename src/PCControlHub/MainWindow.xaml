@@ -984,11 +984,11 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="{Binding OverlayMarginX, StringFormat={}Margem X: {0:F0} px}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
-                                            <Slider Minimum="0" Maximum="200" Value="{Binding OverlayMarginX}" />
+                                            <Slider Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding OverlayMarginX}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="{Binding OverlayMarginY, StringFormat={}Margem Y: {0:F0} px}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
-                                            <Slider Minimum="0" Maximum="200" Value="{Binding OverlayMarginY}" />
+                                            <Slider Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding OverlayMarginY}" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -1384,6 +1384,46 @@
 
                 </StackPanel>
             </ScrollViewer>
+        </Grid>
+
+        <!-- ARENA EXPANDIDA DO TESTE DE MOUSE (CURSOR TRAVADO ATÉ ESC) -->
+        <Grid x:Name="MouseTestExpandedOverlay"
+              Grid.ColumnSpan="2"
+              Panel.ZIndex="45"
+              Background="#D90B0D10"
+              Visibility="{Binding IsMouseLocked, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource PanelCardStyle}" Margin="36" Padding="24">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="0,0,0,16">
+                        <Border DockPanel.Dock="Right" Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBorderBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="12,6" VerticalAlignment="Center">
+                            <TextBlock Text="Pressione ESC para destravar e fechar" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="Teste de Mouse — Arena Expandida" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding MouseCurrentHz, StringFormat={}Atual: {0} Hz}" FontFamily="{StaticResource MonoFont}" FontSize="14" Margin="0,0,20,0" />
+                                <TextBlock Text="{Binding MousePeakHz, StringFormat={}Pico: {0} Hz}" FontFamily="{StaticResource MonoFont}" FontSize="14" Foreground="{StaticResource AccentBrush}" Margin="0,0,20,0" />
+                                <TextBlock Text="{Binding MouseTotalClicks, StringFormat={}Cliques: {0}}" FontFamily="{StaticResource MonoFont}" FontSize="14" Margin="0,0,20,0" />
+                                <TextBlock Text="{Binding MouseDoubleClickFaults, StringFormat={}Double-click: {0}}" FontFamily="{StaticResource MonoFont}" FontSize="14" Foreground="{StaticResource WarningBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border x:Name="MouseTestExpandedArea" Grid.Row="1"
+                            Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource AccentBorderBrush}" BorderThickness="1.5"
+                            CornerRadius="8"
+                            MouseMove="OnMouseTestAreaMove" MouseDown="OnMouseTestAreaDown">
+                        <TextBlock Text="Mova o mouse em círculos amplos e clique nesta área para medir Polling Rate e double-click"
+                                   Foreground="{StaticResource MutedBrush}" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="24" />
+                    </Border>
+                </Grid>
+            </Border>
         </Grid>
 
         <!-- MODAL DE COLOR PICKER (ESTILO GOOGLE) -->

@@ -321,6 +321,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StartWithWindows = _settings.StartWithWindows;
             MinimizeToTrayOnClose = _settings.MinimizeToTrayOnClose;
             StartMinimizedToTray = _settings.StartMinimizedToTray;
+            IsOverlayEnabled = _settings.IsOverlayEnabled;
 
             var ov = _settings.Overlay ?? new OverlaySettings();
             OverlayLayoutModeIndex = ov.LayoutMode == OverlayLayoutMode.HorizontalStrip ? 0 : 1;
@@ -459,6 +460,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _loadingSettings = true;
         StartWithWindows = actualAutoStart;
         _loadingSettings = false;
+
+        if (IsOverlayEnabled)
+            SetOverlayActive(true);
     }
 
     partial void OnSelectedPageIndexChanged(int value)
@@ -725,7 +729,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ToggleOverlay()
     {
         _overlayAutoEnabledByGame = false;
-        SetOverlayActive(!IsOverlayEnabled);
+        bool enabled = !IsOverlayEnabled;
+        _settings.IsOverlayEnabled = enabled;
+        _settingsService.Save(_settings);
+        SetOverlayActive(enabled);
     }
 
     private void SetOverlayActive(bool active)

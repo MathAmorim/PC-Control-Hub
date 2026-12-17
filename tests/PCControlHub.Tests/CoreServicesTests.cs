@@ -228,6 +228,7 @@ public sealed class CoreServicesTests
             {
                 MinimizeToTrayOnClose = false,
                 StartMinimizedToTray = true,
+                IsOverlayEnabled = true,
                 Overlay = new OverlaySettings
                 {
                     LayoutMode = OverlayLayoutMode.VerticalList,
@@ -241,6 +242,7 @@ public sealed class CoreServicesTests
 
             Assert.False(loaded.MinimizeToTrayOnClose);
             Assert.True(loaded.StartMinimizedToTray);
+            Assert.True(loaded.IsOverlayEnabled);
             Assert.Equal(OverlayLayoutMode.VerticalList, loaded.Overlay.LayoutMode);
             Assert.Equal("F10", loaded.Overlay.HotkeyName);
             Assert.Equal(OverlayMemoryUnit.Percent, loaded.Overlay.RamDisplayUnit);

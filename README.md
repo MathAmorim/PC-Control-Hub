@@ -1,32 +1,62 @@
 # PC Control Hub
 
-> Utilitário desktop nativo para Windows 10/11 focado em monitoramento de hardware, otimização segura, gestão de memória/CPU para jogos, manutenção do sistema e diagnósticos integrados.
+Utilitário desktop para Windows 10 e Windows 11 (x64) voltado para monitoramento de hardware, otimização do sistema, gerenciamento de aplicativos, overlay de desempenho em jogos e testes de diagnóstico.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6.svg)](#stack-tecnológica)
-[![Stack](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4.svg)](#stack-tecnológica)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6.svg)](#requisitos)
+[![.NET 8](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4.svg)](#compilação-e-testes)
 
 ---
 
-## Visão Geral
+## Download e Instalação
 
-O **PC Control Hub** consolida em uma única interface leve e transparente fluxos que normalmente exigem múltiplas ferramentas separadas (monitoramento de sensores, limpeza de *Standby RAM*, perfis de CPU por jogo, manutenção `sfc`/`DISM`, instalador em lote via `winget`, testes de monitor/mouse/rede e overlay seguro).
+Baixe o instalador (`.exe`) ou a versão portátil (`.zip`) na página de [Releases do GitHub](https://github.com/MathAmorim/PC-Control-Hub/releases/latest).
 
-### Pilares
-- **Reversibilidade Total:** Criação preventiva de Ponto de Restauração e histórico auditável para desfazer alterações.
-- **Zero Placebo & Zero Hardcoding:** Todas as informações de hardware, discos, planos de energia e sensores são detectadas dinamicamente do sistema.
-- **Dependências Sob Demanda:** Drivers opcionais (como o **PawnIO** para leitura de sensores protegidos) só são solicitados quando uma funcionalidade realmente precisa deles, sempre com permissão explícita do usuário.
-- **Leveza:** Construído nativamente em **C# (.NET 8) + WPF**, sem processos pesados de navegador em segundo plano.
+O aplicativo também conta com verificador e instalador integrado de atualizações (com opção de canal Estável ou Beta).
 
 ---
 
-## Stack Tecnológica
+## Recursos
 
-- **Linguagem & Runtime:** C# / .NET 8 (`net8.0-windows`)
-- **Interface:** WPF (XAML nativo adaptado do Design System em `docs/figma`)
-- **Hardware & Telemetria:** `LibreHardwareMonitorLib` (com suporte opcional a PawnIO), WMI (`System.Management`), Win32 API (`NtSetSystemInformation`)
-- **Pacotes & Manutenção:** `winget` CLI, `VSS` (Pontos de Restauração), PowerShell/Process wrappers auditáveis
-- **Atualizações:** Verificação automática via GitHub Releases
+- **Painel:** pontuação de saúde do sistema, recomendações acionáveis, telemetria em tempo real (CPU, GPU e RAM), plano de energia ativo, alertas da revisão semanal e criação de ponto de restauração.
+- **Hardware Monitor:** leitura em tempo real de temperaturas, frequências e uso de componentes, especificações do sistema e instalação opcional do driver PawnIO somente quando necessário.
+- **Otimizar:**
+  - Limpeza de memória RAM em standby.
+  - Perfis de jogos com prioridade de processo, afinidade de núcleos da CPU e overlay por jogo.
+  - Manutenção do Windows (limpeza de arquivos temporários, cache DNS, verificação de integridade de arquivos e ponto de restauração).
+  - Ajustes reversíveis do sistema, remoção de aplicativos pré-instalados e gerenciamento de programas na inicialização.
+  - Alternância entre os planos de energia disponíveis no sistema.
+- **Instalar Apps:**
+  - Catálogo curado e busca aberta via `winget` com instalação silenciosa em lote.
+  - Aba **Instalados** com histórico dos aplicativos instalados pelo PC Control Hub e listagem dos aplicativos instalados no sistema.
+  - Busca e aplicação de atualizações (individual ou em lote), reinstalação e opção para ignorar atualizações de aplicativos específicos.
+- **Overlay:** barra horizontal ou lista vertical personalizável (FPS, 1% low, mín/máx, frametime, CPU, GPU, VRAM e RAM), pré-visualização ao vivo, seletor de cores, reordenação de métricas, atalho global configurável, exibição automática em jogos e persistência do estado ao reiniciar.
+- **Ferramentas & Testes:** teste de monitor (taxa de atualização e movimento), teste de mouse (polling rate e detecção de clique duplo com trava de cursor), teste de ping/jitter/perda de pacotes e teste de velocidade de rede.
+- **Configurações & Logs:** inicialização com o Windows, bandeja do sistema com atalhos rápidos, revisão semanal automática (limpeza + verificação de atualizações de aplicativos), histórico auditável com reversão, armazenamento unificado em arquivo `.pch` protegido e exportação/importação de backup `.pch`.
+
+---
+
+## Requisitos
+
+- Windows 10 ou Windows 11 (64 bits)
+- Privilégios de administrador (solicitados automaticamente ao abrir)
+- `winget` (Instalador de Aplicativo do Windows) para a aba **Instalar Apps**
+
+---
+
+## Compilação e Testes
+
+Para compilar e executar a suíte de testes a partir do código-fonte (requer **.NET 8 SDK**):
+
+```powershell
+dotnet test PCControlHub.sln -c Release
+```
+
+Para gerar o executável standalone:
+
+```powershell
+dotnet publish src/PCControlHub/PCControlHub.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
+```
 
 ---
 
@@ -34,8 +64,10 @@ O **PC Control Hub** consolida em uma única interface leve e transparente fluxo
 
 ```text
 pc-control-hub/
-├── src/                 # Código-fonte da solução .NET 8 WPF (em breve)
-├── .gitignore
+├── src/PCControlHub/          # Aplicação desktop WPF (.NET 8)
+├── tests/PCControlHub.Tests/  # Testes unitários (xUnit)
+├── installer/                 # Script do instalador (Inno Setup)
+├── PCControlHub.sln
 ├── LICENSE
 └── README.md
 ```
@@ -44,4 +76,4 @@ pc-control-hub/
 
 ## Licença
 
-Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais informações.
+Distribuído sob a licença **MIT**. Consulte [LICENSE](LICENSE) para mais detalhes.

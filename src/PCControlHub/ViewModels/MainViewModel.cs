@@ -399,6 +399,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private OverlaySettings BuildOverlaySettingsFromProperties() => new()
     {
+        IsEnabled = _overlayAutoEnabledByGame ? _settings.Overlay.IsEnabled : IsOverlayEnabled,
         LayoutMode = OverlayLayoutModeIndex == 0 ? OverlayLayoutMode.HorizontalStrip : OverlayLayoutMode.VerticalList,
         CornerIndex = OverlayCornerIndex,
         MarginX = OverlayMarginX,
@@ -450,6 +451,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         TickSensors();
         _sensorTimer.Start();
         _gameTimer.Start();
+
+        if (_settings.Overlay.IsEnabled && !IsOverlayEnabled)
+            SetOverlayActive(true, persistPreference: false, showNotice: false);
 
         await RefreshSystemSnapshotAsync();
         await RefreshPhase2DataAsync();
@@ -708,10 +712,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RiskLevel.Low,
             () =>
             {
-                _settings.Overlay = new OverlaySettings();
+                bool currentEnabled = _overlayAutoEnabledByGame ? _settings.Overlay.IsEnabled : IsOverlayEnabled;
+                _settings.Overlay = new OverlaySettings { IsEnabled = currentEnabled };
                 _settingsService.Save(_settings);
                 LoadSettingsIntoProperties();
-        ReloadInstalledAppHistory();
                 _sensorTimer.Interval = TimeSpan.FromMilliseconds(_settings.Overlay.RefreshIntervalMs);
                 HotkeyChanged?.Invoke(_settings.Overlay.HotkeyName);
                 RefreshOverlayAndPreview();
@@ -725,18 +729,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ToggleOverlay()
     {
         _overlayAutoEnabledByGame = false;
-        SetOverlayActive(!IsOverlayEnabled);
+        SetOverlayActive(!IsOverlayEnabled, persistPreference: true, showNotice: true);
     }
 
-    private void SetOverlayActive(bool active)
+    private void SetOverlayActive(bool active, bool persistPreference = false, bool showNotice = true)
     {
         IsOverlayEnabled = active;
+        if (persistPreference)
+        {
+            _settings.Overlay.IsEnabled = active;
+            _settingsService.Save(_settings);
+        }
+
         if (active)
         {
             _frameMonitorService.Start();
             _overlayWindow ??= new OverlayWindow();
             RefreshOverlayAndPreview();
-            ShowNotice($"Overlay pronto (aparecerá automaticamente dentro de jogos · atalho {OverlayHotkeyName}).");
+            if (showNotice)
+                ShowNotice($"Overlay pronto (aparecerá automaticamente dentro de jogos · atalho {OverlayHotkeyName}).");
         }
         else
         {
@@ -1823,6 +1834,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         LoadSettingsIntoProperties();
         ReloadInstalledAppHistory();
+        _overlayAutoEnabledByGame = false;
+        SetOverlayActive(_settings.Overlay.IsEnabled, persistPreference: false, showNotice: false);
 
         GameProfiles.Clear();
         foreach (var p in bundle.GameProfiles)

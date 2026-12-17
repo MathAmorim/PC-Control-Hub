@@ -23,6 +23,7 @@ public enum OverlaySectionId
 
 public sealed class OverlaySettings
 {
+    public bool IsEnabled { get; set; }
     public OverlayLayoutMode LayoutMode { get; set; } = OverlayLayoutMode.HorizontalStrip;
     public int CornerIndex { get; set; } = 0; // 0=TL, 1=TR, 2=BL, 3=BR
     public double MarginX { get; set; } = 8;
@@ -73,6 +74,7 @@ public sealed class OverlaySettings
 
     public OverlaySettings Clone() => new()
     {
+        IsEnabled = IsEnabled,
         LayoutMode = LayoutMode,
         CornerIndex = CornerIndex,
         MarginX = MarginX,

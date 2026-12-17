@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.2.0", AppInfo.Version);
+        Assert.Equal("1.2.1", AppInfo.Version);
     }
 
     [Fact]
@@ -230,6 +230,7 @@ public sealed class CoreServicesTests
                 StartMinimizedToTray = true,
                 Overlay = new OverlaySettings
                 {
+                    IsEnabled = true,
                     LayoutMode = OverlayLayoutMode.VerticalList,
                     HotkeyName = "F10",
                     RamDisplayUnit = OverlayMemoryUnit.Percent
@@ -241,6 +242,8 @@ public sealed class CoreServicesTests
 
             Assert.False(loaded.MinimizeToTrayOnClose);
             Assert.True(loaded.StartMinimizedToTray);
+            Assert.True(loaded.Overlay.IsEnabled);
+            Assert.True(loaded.Overlay.Clone().IsEnabled);
             Assert.Equal(OverlayLayoutMode.VerticalList, loaded.Overlay.LayoutMode);
             Assert.Equal("F10", loaded.Overlay.HotkeyName);
             Assert.Equal(OverlayMemoryUnit.Percent, loaded.Overlay.RamDisplayUnit);

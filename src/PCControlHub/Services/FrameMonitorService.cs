@@ -5,6 +5,15 @@ using Microsoft.Diagnostics.Tracing.Session;
 
 namespace PCControlHub.Services;
 
+public enum FpsCaptureState
+{
+    Stopped,
+    WaitingForGame,
+    Active,
+    PermissionDenied,
+    Error
+}
+
 public sealed record GameWindowBounds(int Left, int Top, int Right, int Bottom)
 {
     public int Width => Math.Max(0, Right - Left);
@@ -18,29 +27,44 @@ public sealed record FrameMetricsSnapshot(
     double Low1Fps,
     double MinFps,
     double MaxFps,
-    GameWindowBounds? WindowBounds = null);
+    GameWindowBounds? WindowBounds = null,
+    string CaptureApi = "DXGI");
 
 /// <summary>
-/// Monitora FPS, frametime, 1% low e Mín/Máx via eventos ETW (DXGI / D3D9) sem injeção de DLL.
+/// Monitora FPS, frametime, 1% low e Mín/Máx via eventos ETW (DXGI / DX12 / D3D9 / WDDM-Vulkan) sem injeção de DLL.
 /// </summary>
 public sealed class FrameMonitorService : IDisposable
 {
     private const string SessionName = "PCControlHub-Frames";
     private static readonly Guid DxgiProvider = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9");
     private static readonly Guid D3D9Provider = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+    private static readonly Guid DxgKrnlProvider = new("802EC45A-1E99-4B83-9920-87C98277A4D7");
     private const int DxgiPresentStart = 42;
     private const int D3D9PresentStart = 1;
+    private const int DxgKrnlPresentHistory = 184;
     private const double HistoryMs = 5_000;
+    public const double MaxSampleAgeSeconds = 2.0;
 
     private TraceEventSession? _session;
     private Thread? _thread;
     private readonly object _lock = new();
     private readonly Dictionary<int, Queue<double>> _presents = new();
     private readonly Dictionary<int, long> _lastSeen = new();
+    private readonly Dictionary<int, string> _processApi = new();
     private readonly Dictionary<int, (double Min, double Max)> _sessionMinMax = new();
 
     public bool IsRunning => _thread?.IsAlive == true;
+    public FpsCaptureState CaptureState { get; private set; } = FpsCaptureState.Stopped;
     public string? LastError { get; private set; }
+
+    public string DiagnosticStatusText => CaptureState switch
+    {
+        FpsCaptureState.Active => "Captura ativa (DXGI / DX12 / D3D9 / Vulkan via ETW)",
+        FpsCaptureState.WaitingForGame => "Aguardando jogo em foco (sem quadros recentes)",
+        FpsCaptureState.PermissionDenied => "Permissão insuficiente para sessão ETW (execute como administrador)",
+        FpsCaptureState.Error => $"Falha na captura ETW: {LastError ?? "erro desconhecido"}",
+        _ => "Monitor de FPS parado"
+    };
 
     public void Start()
     {
@@ -51,12 +75,18 @@ public sealed class FrameMonitorService : IDisposable
             _session = new TraceEventSession(SessionName, TraceEventSessionOptions.Create) { StopOnDispose = true };
             _session.EnableProvider(DxgiProvider, TraceEventLevel.Informational, ulong.MaxValue, null);
             _session.EnableProvider(D3D9Provider, TraceEventLevel.Informational, ulong.MaxValue, null);
+            // DxgKrnl cobre caminhos de flip WDDM usados por DX12 e Vulkan em modo janela sem bordas
+            _session.EnableProvider(DxgKrnlProvider, TraceEventLevel.Informational, 0x0000000000000001UL, null);
             _session.Source.AllEvents += OnEvent;
 
             _thread = new Thread(() =>
             {
                 try { _session.Source.Process(); }
-                catch (Exception ex) { LastError = ex.Message; }
+                catch (Exception ex)
+                {
+                    LastError = ex.Message;
+                    CaptureState = FpsCaptureState.Error;
+                }
             })
             {
                 IsBackground = true,
@@ -64,10 +94,26 @@ public sealed class FrameMonitorService : IDisposable
             };
             _thread.Start();
             LastError = null;
+            CaptureState = FpsCaptureState.WaitingForGame;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            LastError = ex.Message;
+            CaptureState = FpsCaptureState.PermissionDenied;
+            _session?.Dispose();
+            _session = null;
+        }
+        catch (COMException ex) when ((uint)ex.HResult == 0x80070005)
+        {
+            LastError = ex.Message;
+            CaptureState = FpsCaptureState.PermissionDenied;
+            _session?.Dispose();
+            _session = null;
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
+            CaptureState = FpsCaptureState.Error;
             _session?.Dispose();
             _session = null;
         }
@@ -79,6 +125,7 @@ public sealed class FrameMonitorService : IDisposable
         catch { }
         _session = null;
         _thread = null;
+        CaptureState = FpsCaptureState.Stopped;
     }
 
     public void ResetSessionPeaks()
@@ -89,28 +136,58 @@ public sealed class FrameMonitorService : IDisposable
         }
     }
 
+    public static bool IsSampleFresh(double ageSeconds, double maxAgeSeconds = MaxSampleAgeSeconds) =>
+        ageSeconds >= 0 && ageSeconds <= maxAgeSeconds;
+
+    public static bool IsEligibleForegroundProcess(int processId, int selfProcessId) =>
+        processId > 4 && processId != selfProcessId;
+
     public FrameMetricsSnapshot? GetForegroundStats()
     {
+        if (!IsRunning) return null;
+
         IntPtr hwnd = GetForegroundWindow();
-        if (hwnd == IntPtr.Zero) return null;
+        if (hwnd == IntPtr.Zero)
+        {
+            CaptureState = FpsCaptureState.WaitingForGame;
+            return null;
+        }
 
         _ = GetWindowThreadProcessId(hwnd, out uint rawPid);
         int pid = (int)rawPid;
-        if (pid <= 0 || pid == Environment.ProcessId)
+        if (!IsEligibleForegroundProcess(pid, Environment.ProcessId))
+        {
+            CaptureState = FpsCaptureState.WaitingForGame;
             return null;
+        }
 
         double[] ts;
+        string api;
         lock (_lock)
         {
+            PruneExpiredLocked();
             if (!_presents.TryGetValue(pid, out var q) || q.Count < 3)
+            {
+                CaptureState = FpsCaptureState.WaitingForGame;
                 return null;
-            if (!_lastSeen.TryGetValue(pid, out long seen) || Stopwatch.GetElapsedTime(seen).TotalSeconds > 2.0)
+            }
+            if (!_lastSeen.TryGetValue(pid, out long seen) || !IsSampleFresh(Stopwatch.GetElapsedTime(seen).TotalSeconds))
+            {
+                CaptureState = FpsCaptureState.WaitingForGame;
                 return null;
+            }
             ts = q.ToArray();
+            api = _processApi.TryGetValue(pid, out var detectedApi) ? detectedApi : "DXGI";
         }
 
         var snapshot = ComputeFrameStats(pid, ts);
-        if (snapshot == null) return null;
+        if (snapshot == null)
+        {
+            CaptureState = FpsCaptureState.WaitingForGame;
+            return null;
+        }
+
+        CaptureState = FpsCaptureState.Active;
 
         GameWindowBounds? bounds = null;
         if (GetClientRect(hwnd, out RECT clientRect) && clientRect.Right > clientRect.Left && clientRect.Bottom > clientRect.Top)
@@ -133,12 +210,12 @@ public sealed class FrameMonitorService : IDisposable
                 double min = Math.Min(mm.Min, snapshot.Fps);
                 double max = Math.Max(mm.Max, snapshot.Fps);
                 _sessionMinMax[pid] = (min, max);
-                return snapshot with { MinFps = min, MaxFps = max, WindowBounds = bounds };
+                return snapshot with { MinFps = min, MaxFps = max, WindowBounds = bounds, CaptureApi = api };
             }
             else
             {
                 _sessionMinMax[pid] = (snapshot.Fps, snapshot.Fps);
-                return snapshot with { WindowBounds = bounds };
+                return snapshot with { WindowBounds = bounds, CaptureApi = api };
             }
         }
     }
@@ -199,12 +276,36 @@ public sealed class FrameMonitorService : IDisposable
             Math.Round(maxFps, 0));
     }
 
+    private void PruneExpiredLocked()
+    {
+        var expired = new List<int>();
+        foreach (var kv in _lastSeen)
+        {
+            if (Stopwatch.GetElapsedTime(kv.Value).TotalSeconds > 15.0)
+                expired.Add(kv.Key);
+        }
+
+        foreach (int pid in expired)
+        {
+            _lastSeen.Remove(pid);
+            _presents.Remove(pid);
+            _processApi.Remove(pid);
+            _sessionMinMax.Remove(pid);
+        }
+    }
+
     private void OnEvent(TraceEvent e)
     {
         int id = (int)e.ID;
-        bool isPresent = (e.ProviderGuid == DxgiProvider && id == DxgiPresentStart)
-                         || (e.ProviderGuid == D3D9Provider && id == D3D9PresentStart);
-        if (!isPresent) return;
+        string? api = null;
+        if (e.ProviderGuid == DxgiProvider && id == DxgiPresentStart)
+            api = "DXGI/DX12";
+        else if (e.ProviderGuid == D3D9Provider && id == D3D9PresentStart)
+            api = "D3D9";
+        else if (e.ProviderGuid == DxgKrnlProvider && id == DxgKrnlPresentHistory)
+            api = "WDDM/Vulkan";
+
+        if (api == null || e.ProcessID <= 4) return;
 
         double t = e.TimeStampRelativeMSec;
         lock (_lock)
@@ -212,20 +313,17 @@ public sealed class FrameMonitorService : IDisposable
             if (!_presents.TryGetValue(e.ProcessID, out var q))
                 _presents[e.ProcessID] = q = new Queue<double>();
 
+            // Evita contagem dupla se o mesmo processo já emite DXGI e DxgKrnl simultaneamente
+            if (api == "WDDM/Vulkan" && _processApi.TryGetValue(e.ProcessID, out var existing) && existing == "DXGI/DX12")
+                return;
+
             q.Enqueue(t);
             while (q.Count > 0 && q.Peek() < t - HistoryMs)
                 q.Dequeue();
 
             _lastSeen[e.ProcessID] = Stopwatch.GetTimestamp();
+            _processApi[e.ProcessID] = api;
         }
-    }
-
-    private static int GetForegroundProcessId()
-    {
-        IntPtr hwnd = GetForegroundWindow();
-        if (hwnd == IntPtr.Zero) return 0;
-        _ = GetWindowThreadProcessId(hwnd, out uint pid);
-        return (int)pid;
     }
 
     public void Dispose() => Stop();

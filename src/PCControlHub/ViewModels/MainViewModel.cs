@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _gameTimer;
     private readonly DispatcherTimer _noticeTimer;
     private CancellationTokenSource? _pingCts;
+    private CancellationTokenSource? _netDiagCts;
     private CancellationTokenSource? _speedCts;
     private CancellationTokenSource? _wingetCts;
     private CancellationTokenSource? _updateDownloadCts;
@@ -64,6 +65,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<SystemSpecItem> SystemSpecs { get; } = new();
     public ObservableCollection<GpuAdapterSnapshot> GpuAdapters { get; } = new();
+    public ObservableCollection<ProcessResourceSnapshot> TopMemoryProcesses { get; } = new();
+    public ObservableCollection<NetworkDiagnosticStepResult> NetworkDiagnosticSteps { get; } = new();
     public ObservableCollection<HealthRecommendation> Recommendations { get; } = new();
     public ObservableCollection<PowerPlanInfo> PowerPlans { get; } = new();
     public ObservableCollection<AuditLogEntry> AuditLogs { get; } = new();
@@ -94,6 +97,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _healthScore = 100;
     [ObservableProperty] private string _healthBadge = "Analisando...";
     [ObservableProperty] private string _healthHeadline = "Verificando sistema";
+    [ObservableProperty] private string _healthScoreExplanation = string.Empty;
     [ObservableProperty] private string _lastCheckupText = "Aguardando check-up";
     [ObservableProperty] private string _activePowerPlanName = "Detectando...";
     [ObservableProperty] private PowerPlanInfo? _activePowerPlan;
@@ -194,6 +198,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string PingButtonText => IsPingRunning ? "Parar" : "Iniciar";
 
     [ObservableProperty] private string _netPingSummary = "Pronto para testar";
+    [ObservableProperty] private string _networkDiagnosticSummary = "Execute o diagnóstico completo para testar DNS, ICMP, TCP/HTTPS (443) e rota.";
+    [ObservableProperty] private bool _isNetworkDiagnosticRunning;
+    [ObservableProperty] private string _fpsCaptureDiagnosticText = "Monitor de FPS parado";
 
     // Configurações do Sistema & Bandeja
     [ObservableProperty] private bool _includeBetaUpdates;
@@ -794,6 +801,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (active)
         {
             _frameMonitorService.Start();
+            FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
             _overlayWindow ??= new OverlayWindow();
             RefreshOverlayAndPreview();
             if (showNotice)
@@ -803,6 +811,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _overlayWindow?.Hide();
             _frameMonitorService.Stop();
+            FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
         }
     }
 
@@ -811,6 +820,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var previewSettings = BuildOverlaySettingsFromProperties();
         var effectiveSettings = _activeGameOverlayOverride ?? previewSettings;
         var frameStats = _frameMonitorService.IsRunning ? _frameMonitorService.GetForegroundStats() : null;
+        FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
 
         if (IsOverlayEnabled && _overlayWindow != null)
         {
@@ -1364,15 +1374,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void EvaluateHealth()
     {
+        var indicators = _healthScoreService.CollectIndicators(GpuCard.TemperatureCelsius, GpuCard.PrimaryValue);
         var report = _healthScoreService.Evaluate(
             MemorySnapshot,
             CleanupSummary,
             ActivePowerPlan,
-            CpuCard.TemperatureCelsius);
+            CpuCard.TemperatureCelsius,
+            indicators);
 
         HealthScore = report.Score;
         HealthBadge = report.StatusBadge;
         HealthHeadline = report.Headline;
+        HealthScoreExplanation = report.ScoreExplanation;
+
+        TopMemoryProcesses.Clear();
+        if (indicators.TopMemoryProcesses != null)
+        {
+            foreach (var proc in indicators.TopMemoryProcesses)
+                TopMemoryProcesses.Add(proc);
+        }
 
         Recommendations.Clear();
         foreach (var rec in report.Recommendations)
@@ -1670,6 +1690,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     IsWingetOperationRunning = false;
                 }
             });
+    }
+
+    [RelayCommand]
+    private async Task ToggleFullNetworkDiagnosticAsync()
+    {
+        if (IsNetworkDiagnosticRunning)
+        {
+            _netDiagCts?.Cancel();
+            return;
+        }
+
+        _netDiagCts?.Dispose();
+        _netDiagCts = new CancellationTokenSource();
+        IsNetworkDiagnosticRunning = true;
+        NetworkDiagnosticSteps.Clear();
+        NetworkDiagnosticSummary = $"Iniciando diagnóstico completo para {PingHost}...";
+
+        try
+        {
+            var report = await _networkService.RunFullDiagnosticAsync(
+                PingHost,
+                msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => NetworkDiagnosticSummary = msg),
+                _netDiagCts.Token);
+
+            NetworkDiagnosticSteps.Clear();
+            foreach (var step in report.Steps)
+                NetworkDiagnosticSteps.Add(step);
+
+            NetworkDiagnosticSummary = $"{report.FormattedHeader}\n{report.Conclusion}";
+        }
+        catch (OperationCanceledException)
+        {
+            NetworkDiagnosticSummary = "Diagnóstico de rede cancelado pelo usuário.";
+        }
+        finally
+        {
+            IsNetworkDiagnosticRunning = false;
+        }
     }
 
     [RelayCommand]

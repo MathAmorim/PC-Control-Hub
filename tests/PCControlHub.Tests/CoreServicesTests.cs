@@ -883,4 +883,69 @@ public sealed class CoreServicesTests
         Assert.True(ScheduledMaintenanceService.TryNormalizeTimeOfDay("9:05", out string norm) && norm == "09:05");
         Assert.False(ScheduledMaintenanceService.TryNormalizeTimeOfDay("25:00", out _));
     }
+
+    [Fact]
+    public void FrameMonitorService_ValidatesSampleFreshnessAndForegroundEligibility()
+    {
+        Assert.True(FrameMonitorService.IsSampleFresh(0.5));
+        Assert.True(FrameMonitorService.IsSampleFresh(2.0));
+        Assert.False(FrameMonitorService.IsSampleFresh(2.5));
+        Assert.False(FrameMonitorService.IsSampleFresh(-0.1));
+
+        Assert.False(FrameMonitorService.IsEligibleForegroundProcess(0, 500));
+        Assert.False(FrameMonitorService.IsEligibleForegroundProcess(4, 500));
+        Assert.False(FrameMonitorService.IsEligibleForegroundProcess(500, 500));
+        Assert.True(FrameMonitorService.IsEligibleForegroundProcess(1234, 500));
+    }
+
+    [Fact]
+    public void HealthScoreService_UsesExtendedIndicatorsAndRespectsBatteryContext()
+    {
+        var service = new HealthScoreService();
+        var mem = new MemorySnapshot(16UL * 1024 * 1024 * 1024, 12UL * 1024 * 1024 * 1024, 4UL * 1024 * 1024 * 1024, 0);
+        var cleanup = new CleanupSummary(10L * 1024 * 1024, 5, Array.Empty<string>());
+        var ecoPlan = new PowerPlanInfo(Guid.NewGuid(), "Economia de energia", true);
+
+        // Na bateria, plano de economia NÃO deve gerar penalidade/recomendação inadequada
+        var onBattery = new SystemHealthIndicators(
+            SystemDriveFreeGb: 8.5,
+            SystemDriveFreePercent: 5.0,
+            DiskSmartHealthy: false,
+            IsOnBattery: true,
+            BatteryPercent: 60,
+            GpuTemperatureCelsius: 88.0);
+
+        var report = service.Evaluate(mem, cleanup, ecoPlan, cpuTemperatureCelsius: null, onBattery);
+
+        Assert.DoesNotContain(report.Recommendations, r => r.Id == "power-plan-review");
+        Assert.Contains(report.Recommendations, r => r.Id == "low-disk-space");
+        Assert.Contains(report.Recommendations, r => r.Id == "disk-smart-warning");
+        Assert.Contains(report.Recommendations, r => r.Id == "gpu-thermal-warning");
+        Assert.False(string.IsNullOrWhiteSpace(report.ScoreExplanation));
+    }
+
+    [Fact]
+    public void StartupManagerService_ParsesUserScheduledTasksAndSkipsMicrosoftSystemTasks()
+    {
+        const string sampleCsv =
+            "\"\\MyCustomSync\",\"20/12/2026 09:00:00\",\"Ready\"\r\n" +
+            "\"\\DisabledTool\",\"N/A\",\"Disabled\"\r\n" +
+            "\"\\Microsoft\\Windows\\Defrag\\ScheduledDefrag\",\"N/A\",\"Ready\"\r\n" +
+            "\"\\PCControlHub_WeeklyReview\",\"20/12/2026 10:00:00\",\"Ready\"\r\n";
+
+        var tasks = StartupManagerService.ParseScheduledTasksCsv(sampleCsv);
+
+        Assert.Equal(2, tasks.Count);
+        Assert.Contains(tasks, t => t.Name == "MyCustomSync" && t.IsEnabled && t.Source == StartupEntrySource.ScheduledTask);
+        Assert.Contains(tasks, t => t.Name == "DisabledTool" && !t.IsEnabled && t.Source == StartupEntrySource.ScheduledTask);
+    }
+
+    [Fact]
+    public void NetworkDiagnosticsService_DifferentiatesDnsIcmpAndTcpFailures()
+    {
+        Assert.Contains("DNS", NetworkDiagnosticsService.BuildConclusion(dnsOk: false, icmpOk: false, tcpOk: false));
+        Assert.Contains("ICMP", NetworkDiagnosticsService.BuildConclusion(dnsOk: true, icmpOk: false, tcpOk: true));
+        Assert.Contains("443", NetworkDiagnosticsService.BuildConclusion(dnsOk: true, icmpOk: true, tcpOk: false));
+        Assert.Contains("saudável", NetworkDiagnosticsService.BuildConclusion(dnsOk: true, icmpOk: true, tcpOk: true));
+    }
 }

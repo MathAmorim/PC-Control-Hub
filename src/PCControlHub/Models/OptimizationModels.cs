@@ -2,6 +2,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace PCControlHub.Models;
 
+public enum StartupEntrySource
+{
+    RegistryRun,
+    StartupFolder,
+    ScheduledTask
+}
+
 public sealed partial class StartupEntryItem : ObservableObject
 {
     public string Name { get; init; } = string.Empty;
@@ -9,6 +16,16 @@ public sealed partial class StartupEntryItem : ObservableObject
     public string Location { get; init; } = string.Empty;
     public string RegistryHive { get; init; } = string.Empty;
     public string RegistrySubKey { get; init; } = string.Empty;
+    public StartupEntrySource Source { get; init; } = StartupEntrySource.RegistryRun;
+    public bool CanToggle { get; init; } = true;
+
+    public string SourceLabel => Source switch
+    {
+        StartupEntrySource.RegistryRun => "Registro (Run)",
+        StartupEntrySource.StartupFolder => "Pasta Inicializar",
+        StartupEntrySource.ScheduledTask => "Tarefa Agendada",
+        _ => "Outro"
+    };
 
     [ObservableProperty] private bool _isEnabled = true;
 }

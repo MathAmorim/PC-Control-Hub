@@ -136,7 +136,8 @@ public sealed record HealthScoreReport(
     int Score,
     string StatusBadge,
     string Headline,
-    IReadOnlyList<HealthRecommendation> Recommendations);
+    IReadOnlyList<HealthRecommendation> Recommendations,
+    string ScoreExplanation = "");
 
 public sealed record UpdateCheckResult(
     bool UpdateAvailable,

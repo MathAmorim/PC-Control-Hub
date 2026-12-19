@@ -197,6 +197,7 @@
                                         </Border>
                                         <TextBlock Text="{Binding HealthHeadline}" FontSize="18" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding LastCheckupText}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding HealthScoreExplanation}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" MaxWidth="360" />
                                     </StackPanel>
                                 </StackPanel>
 
@@ -824,8 +825,12 @@
                                                             CommandParameter="{Binding}" />
                                                     <StackPanel>
                                                         <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{Binding Location}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                            <Border Background="{StaticResource RaisedBgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                                                    BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding SourceLabel}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Location}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding Command}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                                                     </StackPanel>
@@ -1173,6 +1178,8 @@
                                         <TextBlock Text="Pré-visualização" FontSize="15.5" FontWeight="SemiBold" />
                                         <TextBlock Text="Compatível com jogos em modo janela sem bordas. Suas alterações são salvas automaticamente."
                                                    FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding FpsCaptureDiagnosticText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                                   Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Top">
                                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Restaurar padrão" Command="{Binding ResetOverlayToDefaultsCommand}" Margin="0,0,8,0" />
@@ -1510,8 +1517,31 @@
                                         <TextBox Text="{Binding PingHost, UpdateSourceTrigger=PropertyChanged}" Padding="10,8"
                                                  Background="{StaticResource BaseBgBrush}" Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource LineBrush}" />
                                     </DockPanel>
-                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,12">
                                         <TextBlock Text="{Binding NetPingSummary}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                                    </Border>
+
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="Diagnóstico DNS / TCP / Rota"
+                                                Command="{Binding ToggleFullNetworkDiagnosticCommand}" />
+                                        <TextBlock Text="Diagnóstico completo de conectividade" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <Border Background="{StaticResource BaseBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding NetworkDiagnosticSummary}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                            <ItemsControl ItemsSource="{Binding NetworkDiagnosticSteps}" Margin="0,8,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource InkBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                                            <Run Text="{Binding StepName, Mode=OneWay}" FontWeight="SemiBold" />
+                                                            <Run Text=": " />
+                                                            <Run Text="{Binding Detail, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
                                     </Border>
                                 </StackPanel>
                             </Border>

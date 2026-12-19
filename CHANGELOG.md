@@ -1,0 +1,48 @@
+# Changelog
+
+Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
+
+## [v1.3.0]
+
+### Segurança nas Atualizações
+- Validação obrigatória de integridade (**SHA-256**) do instalador baixado contra o manifesto `SHA256SUMS.txt` da release antes de iniciar qualquer atualização.
+- Verificação de assinatura digital **Authenticode** e publicador do instalador, recusando artefatos adulterados, corrompidos ou com assinatura inválida.
+- Limpeza automática de arquivos temporários em caso de falha, rejeição de segurança ou cancelamento do download.
+
+### Backups e Armazenamento (.pch)
+- Versionamento explícito de esquema no cofre `data.pch` (esquema v2) com migração automática a partir de versões anteriores e bloqueio seguro de arquivos criados por versões futuras incompatíveis.
+- Validação de estrutura e limites de tamanho antes da importação, com pré-visualização detalhada no modal de confirmação (versão do backup, data e o que será substituído).
+- Importação e gravação transacionais com snapshot temporário e restauração automática em caso de falha, preservando os dados atuais intactos.
+
+### CI/CD no Windows
+- Pipeline automático de validação em Windows (`Release` + testes unitários) em pushes e pull requests.
+- Pipeline automático de release por tags SemVer (canais Estável e Beta) com geração do instalador, pacote portátil e manifesto `SHA256SUMS.txt`.
+
+### Qualidade
+- **39/39 testes unitários** aprovados em `Release`.
+
+## [v1.2.1]
+
+### Overlay
+- Corrigida a persistência do estado ativo/desativado do **Overlay** no cofre `data.pch` e nos backups `.pch` (`#2`).
+- O estado salvo agora é restaurado automaticamente e de forma silenciosa ao reiniciar o aplicativo ou o Windows (inclusive ao iniciar minimizado na bandeja).
+- Ativações automáticas por **Perfil de Jogo** não sobrescrevem mais a preferência manual do usuário.
+
+### Qualidade
+- **35/35 testes unitários** aprovados em `Release`.
+
+## [v1.2.0]
+
+### Armazenamento Unificado (.pch)
+- Configurações, overlay, perfis de jogos, histórico de aplicativos, lista de ignorados, resumo do check-up semanal e logs de auditoria consolidados em um único arquivo binário comprimido e criptografado (`data.pch` com cabeçalho `PCH1`, GZip e AES-256-GCM).
+- **Exportar / Importar backup** utilizando exclusivamente o formato `.pch` (`PCControlHub-Backup-yyyyMMdd.pch`), incluindo histórico de apps e lista de ignorados.
+
+### Instalar Apps: Histórico, Apps do Sistema e Lista de Ignorados
+- Nova sub-aba **Instalados** com histórico dos aplicativos instalados pelo PC Control Hub e listagem dos aplicativos instalados no sistema (`No sistema`).
+- Filtros rápidos (**Todos**, **Pelo PC Control Hub**, **No sistema**), busca instantânea, ordenação de atualizações no topo, ação **Reinstalar** e ação **Ignorar / Reativar**.
+
+### Revisão Semanal (Check-up)
+- O check-up semanal automático verifica atualizações disponíveis dos aplicativos instalados (exceto ignorados), registra nos logs, exibe notificação na bandeja do Windows e mostra um banner acionável no **Painel**.
+
+### Qualidade
+- **35/35 testes unitários** aprovados em `Release`.

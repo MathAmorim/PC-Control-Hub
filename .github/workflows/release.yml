@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -106,6 +108,84 @@ jobs:
             artifacts/PCControlHub-v${{ steps.meta.outputs.version }}-win-x64-portable.zip
             artifacts/SHA256SUMS.txt
 
+      - name: Generate release notes (CHANGELOG.md or grouped commits fallback)
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $version = "${{ steps.meta.outputs.version }}"
+          $isPre = "${{ steps.meta.outputs.prerelease }}" -eq "true"
+          $channelLabel = if ($isPre) { "Pré-lançamento" } else { "Estável" }
+          $notesFile = 'artifacts/release-notes.md'
+          New-Item -ItemType Directory -Path 'artifacts' -Force | Out-Null
+
+          $sectionBody = $null
+          if (Test-Path 'CHANGELOG.md') {
+            $lines = Get-Content -Path 'CHANGELOG.md' -Encoding UTF8
+            $escapedTag = [regex]::Escape($tag)
+            $escapedVer = [regex]::Escape($version)
+            $collecting = $false
+            $captured = New-Object System.Collections.Generic.List[string]
+
+            foreach ($line in $lines) {
+              if ($line -match "^##\s+\[?($escapedTag|$escapedVer)\]?(\s|$)") {
+                $collecting = $true
+                continue
+              }
+              if ($collecting -and $line -match '^##\s+') {
+                break
+              }
+              if ($collecting) {
+                $captured.Add($line)
+              }
+            }
+
+            $joined = ($captured -join "`n").Trim()
+            if (-not [string]::IsNullOrWhiteSpace($joined)) {
+              $sectionBody = "## Novidades da $tag ($channelLabel)`n`n$joined"
+            }
+          }
+
+          $prevTag = (git tag --sort=-creatordate | Where-Object { $_ -ne $tag } | Select-Object -First 1)
+          $compareLink = if ($prevTag) {
+            "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$prevTag...$tag"
+          } else {
+            $null
+          }
+
+          if (-not $sectionBody) {
+            $range = if ($prevTag) { "$prevTag..$tag" } else { $tag }
+            $commits = @(git log $range --no-merges --pretty=format:"%s")
+
+            $feats = New-Object System.Collections.Generic.List[string]
+            $fixes = New-Object System.Collections.Generic.List[string]
+            $improvements = New-Object System.Collections.Generic.List[string]
+            $infra = New-Object System.Collections.Generic.List[string]
+
+            foreach ($msg in $commits) {
+              if ([string]::IsNullOrWhiteSpace($msg) -or $msg -match '^chore\(release\):') { continue }
+              if ($msg -match '^feat(\([^)]+\))?:\s*(.+)$') { $feats.Add("- $($Matches[2])") }
+              elseif ($msg -match '^fix(\([^)]+\))?:\s*(.+)$') { $fixes.Add("- $($Matches[2])") }
+              elseif ($msg -match '^(perf|refactor|style)(\([^)]+\))?:\s*(.+)$') { $improvements.Add("- $($Matches[3])") }
+              elseif ($msg -match '^(ci|docs|chore|test)(\([^)]+\))?:\s*(.+)$') { $infra.Add("- $($Matches[3])") }
+              else { $improvements.Add("- $msg") }
+            }
+
+            $sb = New-Object System.Text.StringBuilder
+            [void]$sb.AppendLine("## Novidades da $tag ($channelLabel)")
+            if ($feats.Count -gt 0) { [void]$sb.AppendLine("`n### Novidades"); foreach ($i in $feats) { [void]$sb.AppendLine($i) } }
+            if ($fixes.Count -gt 0) { [void]$sb.AppendLine("`n### Correções"); foreach ($i in $fixes) { [void]$sb.AppendLine($i) } }
+            if ($improvements.Count -gt 0) { [void]$sb.AppendLine("`n### Melhorias"); foreach ($i in $improvements) { [void]$sb.AppendLine($i) } }
+            if ($infra.Count -gt 0) { [void]$sb.AppendLine("`n### Infraestrutura e Documentação"); foreach ($i in $infra) { [void]$sb.AppendLine($i) } }
+            $sectionBody = $sb.ToString().Trim()
+          }
+
+          if ($compareLink) {
+            $sectionBody = "$sectionBody`n`n$compareLink"
+          }
+
+          [System.IO.File]::WriteAllText($notesFile, $sectionBody, [System.Text.UTF8Encoding]::new($false))
+          Get-Content $notesFile
+
       - name: Create GitHub Release
         shell: pwsh
         env:
@@ -122,7 +202,7 @@ jobs:
             "artifacts/PCControlHub-v$version-win-x64-portable.zip",
             'artifacts/SHA256SUMS.txt',
             '--title', "PC Control Hub $tag ($channelLabel)",
-            '--generate-notes'
+            '--notes-file', 'artifacts/release-notes.md'
           )
           if ($isPre) {
             $args += '--prerelease'

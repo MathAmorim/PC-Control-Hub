@@ -1955,20 +1955,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void PromptAndInstallUpdate(UpdateCheckResult res)
     {
         string channel = res.IsPrerelease ? "Beta" : "Estável";
-        string notesPreview = string.IsNullOrWhiteSpace(res.ReleaseNotes)
-            ? "Sem notas adicionais na release."
-            : (res.ReleaseNotes.Length > 450 ? res.ReleaseNotes[..450].TrimEnd() + "..." : res.ReleaseNotes.Trim());
+        string formattedNotes = UpdateService.FormatReleaseNotesForDisplay(res.ReleaseNotes);
 
         if (!string.IsNullOrWhiteSpace(res.InstallerDownloadUrl))
         {
-            string origin = !string.IsNullOrWhiteSpace(res.InstallerFileName)
-                ? $"{res.InstallerFileName} (github.com/{AppInfo.GitHubOwner}/{AppInfo.GitHubRepo})"
-                : $"github.com/{AppInfo.GitHubOwner}/{AppInfo.GitHubRepo}";
-
             string modalBody =
-                $"Versão atual: v{res.CurrentVersion} → Destino: v{res.LatestVersion} ({channel})\n" +
-                $"Origem: {origin}\n\n" +
-                $"Notas da release:\n{notesPreview}";
+                $"Versão atual: v{res.CurrentVersion} → Destino: v{res.LatestVersion} ({channel})\n\n" +
+                $"{formattedNotes}";
 
             OpenConfirmationModal(
                 $"Atualização disponível: v{res.LatestVersion}",
@@ -2000,7 +1993,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             OpenConfirmationModal(
                 $"Atualização disponível: v{res.LatestVersion}",
-                $"Versão atual: v{res.CurrentVersion} → Destino: v{res.LatestVersion} ({channel})\n\n{notesPreview}\n\nDeseja abrir a página da release no GitHub?",
+                $"Versão atual: v{res.CurrentVersion} → Destino: v{res.LatestVersion} ({channel})\n\n{formattedNotes}\n\nDeseja abrir a página da release no GitHub?",
                 RiskLevel.Low,
                 () =>
                 {

@@ -58,6 +58,14 @@ Para gerar o executável standalone:
 dotnet publish src/PCControlHub/PCControlHub.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
 ```
 
+### Publicação de Releases (CI/CD)
+
+1. Atualize `<Version>` em `src/PCControlHub/PCControlHub.csproj` seguindo SemVer (`X.Y.Z` para estável ou `X.Y.Z-beta.N` para pré-lançamento).
+2. Faça o commit e crie uma tag anotada com o mesmo valor (`git tag -a vX.Y.Z -m "..."`).
+3. Envie o commit e a tag (`git push origin main --tags`).
+
+O workflow `Release (Windows)` executa os testes em `Release`, valida a correspondência entre a tag e o `.csproj`, gera o instalador `.exe`, o `.zip` portátil e o arquivo `SHA256SUMS.txt`, e publica automaticamente no canal **Estável** ou **Beta** (quando a tag contém `-`).
+
 ---
 
 ## Estrutura do Repositório

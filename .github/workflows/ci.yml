@@ -1,0 +1,37 @@
+name: CI (Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build Release & Unit Tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore PCControlHub.sln
+
+      - name: Build (Release)
+        run: dotnet build PCControlHub.sln -c Release --no-restore
+
+      - name: Run unit tests (Release)
+        run: dotnet test PCControlHub.sln -c Release --no-build --verbosity normal

@@ -1,0 +1,130 @@
+name: Release (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-release:
+    name: Validate, Package & Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve version and channel from tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$') {
+            throw "Invalid SemVer tag format: $tag (expected vX.Y.Z or vX.Y.Z-beta.N)"
+          }
+          $version = $Matches[1]
+          $isPrerelease = $version.Contains('-')
+
+          [xml]$csproj = Get-Content 'src/PCControlHub/PCControlHub.csproj'
+          $projVersion = $csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($projVersion -ne $version) {
+            throw "Version mismatch: tag is v$version but PCControlHub.csproj has <Version>$projVersion</Version>."
+          }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "channel=$(if ($isPrerelease) { 'beta' } else { 'stable' })" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Restore, build and run unit tests (Release gate)
+        run: |
+          dotnet restore PCControlHub.sln
+          dotnet build PCControlHub.sln -c Release --no-restore
+          dotnet test PCControlHub.sln -c Release --no-build --verbosity normal
+
+      - name: Publish standalone win-x64 executable
+        run: >
+          dotnet publish src/PCControlHub/PCControlHub.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o publish/win-x64
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $candidates = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
+              "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DAppVersion=${{ steps.meta.outputs.version }}" installer/PCControlHub.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package portable ZIP and generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $setupPath = "artifacts/PCControlHub-Setup-v$version-win-x64.exe"
+          $zipPath = "artifacts/PCControlHub-v$version-win-x64-portable.zip"
+          $checksumPath = "artifacts/SHA256SUMS.txt"
+
+          Compress-Archive -Path publish/win-x64/PCControlHub.exe -DestinationPath $zipPath -Force
+
+          $lines = foreach ($file in @($setupPath, $zipPath)) {
+            $hash = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = [System.IO.Path]::GetFileName($file)
+            "$hash  $name"
+          }
+          [System.IO.File]::WriteAllLines($checksumPath, $lines, [System.Text.UTF8Encoding]::new($false))
+          Get-Content $checksumPath
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pccontrolhub-${{ steps.meta.outputs.tag }}-${{ steps.meta.outputs.channel }}
+          path: |
+            artifacts/PCControlHub-Setup-v${{ steps.meta.outputs.version }}-win-x64.exe
+            artifacts/PCControlHub-v${{ steps.meta.outputs.version }}-win-x64-portable.zip
+            artifacts/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $version = "${{ steps.meta.outputs.version }}"
+          $isPre = "${{ steps.meta.outputs.prerelease }}" -eq "true"
+          $channelLabel = if ($isPre) { "Beta" } else { "Estável" }
+
+          $args = @(
+            'release', 'create', $tag,
+            "artifacts/PCControlHub-Setup-v$version-win-x64.exe",
+            "artifacts/PCControlHub-v$version-win-x64-portable.zip",
+            'artifacts/SHA256SUMS.txt',
+            '--title', "PC Control Hub $tag ($channelLabel)",
+            '--generate-notes'
+          )
+          if ($isPre) {
+            $args += '--prerelease'
+          }
+          gh @args

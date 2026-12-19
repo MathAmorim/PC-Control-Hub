@@ -2,6 +2,27 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v1.5.0]
+
+### Monitor de FPS e Overlay
+- Compatibilidade ampliada do monitor de FPS com suporte ao provedor ETW `DxgKrnl` (cobrindo caminhos WDDM usados por **DX12** e **Vulkan**), além de DXGI e D3D9 (`#4`).
+- Detecção clara de estado de captura no Overlay (*Captura ativa*, *Aguardando jogo em foco* e *Permissão insuficiente para sessão ETW*).
+- Expiração automática de amostras antigas e limpeza de processos encerrados para evitar leituras desatualizadas.
+
+### Saúde do Sistema
+- Indicadores expandidos avaliando espaço livre e integridade **SMART** dos discos, status de bateria em notebooks, temperatura da GPU e processos com maior uso de memória (`#6`).
+- Recomendações contextualizadas (por exemplo, não sugerir troca de plano de energia para Alto Desempenho enquanto o notebook estiver na bateria) e explicação clara da pontuação no **Painel**.
+
+### Inicialização com o Windows
+- Gerenciamento ampliado de inicialização cobrindo **Registro (`Run`)**, **Pastas de Inicialização** (com backup reversível) e **Tarefas Agendadas** de usuário (`#5`).
+- Identificação visual da origem de cada entrada na lista de inicialização.
+
+### Diagnósticos de Rede
+- Novo diagnóstico completo de conectividade com etapas de **Resolução DNS**, **ICMP (Ping)**, **TCP/HTTPS (porta 443)** e **Rota (Traceroute)** cancelável, diferenciando falhas de DNS, bloqueio de ICMP por firewall/VPN e indisponibilidade do serviço remoto (`#10`).
+
+### Qualidade
+- **47/47 testes unitários** aprovados em `Release`.
+
 ## [v1.4.0]
 
 ### Hardware Monitor

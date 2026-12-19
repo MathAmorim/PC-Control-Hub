@@ -42,23 +42,20 @@ public partial class OverlayWindow : Window
     }
 
     public static Thickness ComputeBackgroundPadding(double backgroundOpacity)
-    {
-        byte alpha = (byte)Math.Clamp(Math.Round(backgroundOpacity * 255.0), 0, 255);
-        return alpha == 0 ? new Thickness(0) : new Thickness(4, 2, 4, 2);
-    }
+        => new(1);
 
     public static void ApplyBackgroundBoxStyle(Border border, double backgroundOpacity)
     {
         byte alpha = (byte)Math.Clamp(Math.Round(backgroundOpacity * 255.0), 0, 255);
         border.Padding = ComputeBackgroundPadding(backgroundOpacity);
-        border.CornerRadius = alpha == 0 ? new CornerRadius(0) : new CornerRadius(4);
+        border.BorderThickness = new Thickness(1);
+        border.CornerRadius = new CornerRadius(3);
         border.Background = alpha == 0
             ? Brushes.Transparent
             : new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
         border.BorderBrush = alpha > 15
             ? new SolidColorBrush(Color.FromArgb(Math.Min((byte)120, alpha), 43, 48, 56))
             : Brushes.Transparent;
-        border.BorderThickness = alpha > 15 ? new Thickness(1) : new Thickness(0);
     }
 
     public void Render(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings, GameWindowBounds? targetBounds = null)

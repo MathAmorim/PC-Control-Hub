@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.0.3]
+
+### Atualização e Privilégios
+- Corrigida a reabertura do aplicativo após instalação e atualização silenciosa (`runasoriginaluser`), garantindo que ele volte a abrir em modo de usuário padrão em vez de permanecer elevado como Administrador.
+
+### Monitor de Desempenho
+- Reduzidas as bordas e o recuo interno da caixa de fundo para `1 px` fixo (com borda transparente quando a opacidade está desativada), impedindo qualquer deslocamento do texto ao ligar ou alterar a opacidade do fundo.
+
+### Qualidade
+- **56/56 testes unitários** aprovados em `Release`.
+
 ## [v2.0.2]
 
 ### Monitor de Desempenho

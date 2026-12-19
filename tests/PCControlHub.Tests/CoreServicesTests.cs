@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("2.0.0-beta.1", AppInfo.Version);
+        Assert.Equal("2.0.1-beta1", AppInfo.Version);
     }
 
     [Fact]
@@ -1009,5 +1009,25 @@ public sealed class CoreServicesTests
         Assert.Contains("Monitor de FPS e Overlay", formatted);
         Assert.Contains("• Suporte a DxgKrnl para DX12 e Vulkan (#4).", formatted);
         Assert.Contains("• Estado Captura ativa no Overlay.", formatted);
+    }
+
+    [Fact]
+    public void AutoStartService_ParsesCommandStateAndResolvesElevationArgs()
+    {
+        var disabled = AutoStartService.ParseRunCommandState(null);
+        Assert.False(disabled.IsEnabled);
+        Assert.False(disabled.StartMinimized);
+
+        var enabledNormal = AutoStartService.ParseRunCommandState("\"C:\\Program Files\\PCControlHub\\PCControlHub.exe\"");
+        Assert.True(enabledNormal.IsEnabled);
+        Assert.False(enabledNormal.StartMinimized);
+
+        var enabledMin = AutoStartService.ParseRunCommandState("\"C:\\Program Files\\PCControlHub\\PCControlHub.exe\" --minimized");
+        Assert.True(enabledMin.IsEnabled);
+        Assert.True(enabledMin.StartMinimized);
+
+        Assert.Equal("disable", AutoStartService.ResolveElevationArgument(false, true));
+        Assert.Equal("enable", AutoStartService.ResolveElevationArgument(true, false));
+        Assert.Equal("enable-minimized", AutoStartService.ResolveElevationArgument(true, true));
     }
 }

@@ -244,7 +244,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(OverlayButtonText))]
     private bool _isOverlayEnabled;
 
-    public string OverlayButtonText => IsOverlayEnabled ? "Desligar Overlay" : "Ligar Overlay";
+    public string OverlayButtonText => IsOverlayEnabled ? "Desligar Monitor de Desempenho" : "Ligar Monitor de Desempenho";
 
     [ObservableProperty] private int _overlayLayoutModeIndex; // 0=Horizontal, 1=Vertical
     [ObservableProperty] private int _overlayCornerIndex;
@@ -510,9 +510,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await RefreshPhase2DataAsync();
         IsWeeklyReviewEnabled = await _scheduledService.IsWeeklyReviewEnabledAsync();
 
-        bool actualAutoStart = await _autoStartService.IsAutoStartEnabledAsync();
+        var actualAutoStart = await _autoStartService.GetAutoStartStateAsync();
         _loadingSettings = true;
-        StartWithWindows = actualAutoStart;
+        StartWithWindows = actualAutoStart.IsEnabled;
+        if (actualAutoStart.IsEnabled)
+            StartMinimizedToTray = actualAutoStart.StartMinimized;
         _loadingSettings = false;
 
         if (AutoCheckUpdatesOnStartup)
@@ -529,7 +531,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             1 => ("Hardware Monitor", "Sensores em tempo real e especificações do PC"),
             2 => ("Otimizar", "Memória RAM, perfis de jogos, manutenção, debloat e energia"),
             3 => ("Instalar Apps", "Instalação em lote de aplicativos"),
-            4 => ("Overlay", "Personalize métricas, aparência e posição na tela"),
+            4 => ("Monitor de Desempenho", "Personalize métricas, aparência e posição na tela"),
             5 => ("Ferramentas & Testes", "Diagnósticos de monitor, mouse, rede e velocidade"),
             6 => ("Configurações & Logs", "Sistema, bandeja, atualizações e histórico"),
             _ => ("Painel", "Visão geral do sistema")
@@ -626,33 +628,65 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnStartMinimizedToTrayChanged(bool value)
     {
         if (_loadingSettings) return;
-        _settings.StartMinimizedToTray = value;
-        _settingsService.Save(_settings);
-        if (StartWithWindows)
-            _ = _autoStartService.SetAutoStartEnabledAsync(true, value);
+        if (!StartWithWindows)
+        {
+            _settings.StartMinimizedToTray = value;
+            _settingsService.Save(_settings);
+            return;
+        }
+        _ = ApplyAutoStartPreferencesAsync(targetEnabled: true, targetMinimized: value);
     }
 
     partial void OnStartWithWindowsChanged(bool value)
     {
         if (_loadingSettings) return;
-        _settings.StartWithWindows = value;
-        _settingsService.Save(_settings);
-        _ = ToggleAutoStartInternalAsync(value);
+        _ = ApplyAutoStartPreferencesAsync(targetEnabled: value, targetMinimized: StartMinimizedToTray);
     }
 
-    private async Task ToggleAutoStartInternalAsync(bool enable)
+    public Task ToggleStartWithWindowsFromTrayAsync() =>
+        ApplyAutoStartPreferencesAsync(targetEnabled: !StartWithWindows, targetMinimized: StartMinimizedToTray);
+
+    public Task ToggleStartMinimizedFromTrayAsync()
+    {
+        if (!StartWithWindows) return Task.CompletedTask;
+        return ApplyAutoStartPreferencesAsync(targetEnabled: true, targetMinimized: !StartMinimizedToTray);
+    }
+
+    private async Task ApplyAutoStartPreferencesAsync(bool targetEnabled, bool targetMinimized)
     {
         CommandExecutionResult res;
         if (ElevationHelperService.IsCurrentProcessElevated())
         {
-            res = await _autoStartService.SetAutoStartEnabledAsync(enable, StartMinimizedToTray);
+            res = await _autoStartService.SetAutoStartEnabledAsync(targetEnabled, targetMinimized);
         }
         else
         {
-            string mode = !enable ? "disable" : (StartMinimizedToTray ? "enable-minimized" : "enable");
+            string mode = AutoStartService.ResolveElevationArgument(targetEnabled, targetMinimized);
             res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.ConfigureAutoStart, mode);
             if (res.Success) ReloadAuditLogs();
         }
+
+        if (res.Success)
+        {
+            _loadingSettings = true;
+            StartWithWindows = targetEnabled;
+            StartMinimizedToTray = targetMinimized;
+            _loadingSettings = false;
+
+            _settings.StartWithWindows = targetEnabled;
+            _settings.StartMinimizedToTray = targetMinimized;
+            _settingsService.Save(_settings);
+        }
+        else
+        {
+            // Restaura o estado real do registro do Windows para não divergir da interface
+            var actual = await _autoStartService.GetAutoStartStateAsync();
+            _loadingSettings = true;
+            StartWithWindows = actual.IsEnabled;
+            StartMinimizedToTray = actual.IsEnabled ? actual.StartMinimized : _settings.StartMinimizedToTray;
+            _loadingSettings = false;
+        }
+
         ShowNotice(res.Summary, isError: !res.Success);
     }
 
@@ -767,7 +801,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         IsRecordingHotkey = false;
         OverlayHotkeyName = formattedHotkey;
-        ShowNotice($"Atalho global do Overlay alterado para {formattedHotkey}.");
+        ShowNotice($"Atalho global do Monitor de Desempenho alterado para {formattedHotkey}.");
     }
 
     [RelayCommand]
@@ -842,8 +876,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ResetOverlayToDefaults()
     {
         OpenConfirmationModal(
-            "Restaurar padrão do Overlay",
-            "Todas as configurações do Overlay (layout, cores, fonte, opacidade, margens, ordem, sub-métricas e atalho) voltarão ao padrão original.",
+            "Restaurar padrão do Monitor de Desempenho",
+            "Todas as configurações do Monitor de Desempenho (layout, cores, fonte, opacidade, margens, ordem, sub-métricas e atalho) voltarão ao padrão original.",
             RiskLevel.Low,
             () =>
             {
@@ -854,7 +888,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _sensorTimer.Interval = TimeSpan.FromMilliseconds(_settings.Overlay.RefreshIntervalMs);
                 HotkeyChanged?.Invoke(_settings.Overlay.HotkeyName);
                 RefreshOverlayAndPreview();
-                ShowNotice("Configurações do Overlay restauradas para o padrão.");
+                ShowNotice("Configurações do Monitor de Desempenho restauradas para o padrão.");
                 return Task.CompletedTask;
             },
             confirmText: "Restaurar padrão");
@@ -883,7 +917,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _overlayWindow ??= new OverlayWindow();
             RefreshOverlayAndPreview();
             if (showNotice)
-                ShowNotice($"Overlay pronto (aparecerá automaticamente dentro de jogos · atalho {OverlayHotkeyName}).");
+                ShowNotice($"Monitor de Desempenho pronto (aparecerá automaticamente dentro de jogos · atalho {OverlayHotkeyName}).");
         }
         else
         {
@@ -1570,14 +1604,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ShowNotice(msg, isError: !ok);
                 await RefreshSystemSnapshotAsync();
             });
-    }
-
-    public async Task PurgeStandbyMemoryDirectAsync()
-    {
-        var (ok, msg) = await ExecutePurgeStandbyRamAsync();
-        MemorySnapshot = _memoryService.GetSnapshot();
-        EvaluateHealth();
-        ShowNotice(msg, isError: !ok);
     }
 
     private async Task<(bool Success, string Message)> ExecutePurgeStandbyRamAsync()

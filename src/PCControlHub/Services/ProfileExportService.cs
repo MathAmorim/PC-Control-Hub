@@ -93,7 +93,7 @@ public sealed class ProfileExportService
         string summary =
             $"Backup criado pela versão {appVer} (esquema v{effectiveSchema}) em {dateText}.\n\n" +
             "O que será substituído:\n" +
-            "• Preferências do aplicativo e configurações do Overlay\n" +
+            "• Preferências do aplicativo e configurações do Monitor de Desempenho\n" +
             $"• {bundle.GameProfiles.Count} perfil(is) de jogos\n" +
             (bundle.InstalledApps.Count > 0 ? $"• {bundle.InstalledApps.Count} aplicativo(s) no histórico\n" : "• Histórico de aplicativos atual será mantido\n") +
             (bundle.IgnoredUpdateAppIds.Count > 0 ? $"• {bundle.IgnoredUpdateAppIds.Count} atualização(ões) ignorada(s)" : "• Lista atual de atualizações ignoradas será mantida");

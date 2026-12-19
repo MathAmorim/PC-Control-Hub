@@ -75,7 +75,7 @@ public static class AppErrorCatalog
             [AppErrorCode.ProfileImportExportFailed] = new("PCH-5004", "Falha ao importar ou exportar configurações", "Verifique se o arquivo .pch é válido e acessível."),
 
             [AppErrorCode.EtwSessionFailed] = new("PCH-6001", "Falha ao iniciar leitura de FPS", "Execute como administrador para habilitar a captura de quadros."),
-            [AppErrorCode.GlobalHotkeyRegisterFailed] = new("PCH-6002", "Atalho global já está em uso", "Escolha outra combinação de teclas na aba Overlay."),
+            [AppErrorCode.GlobalHotkeyRegisterFailed] = new("PCH-6002", "Atalho global já está em uso", "Escolha outra combinação de teclas na aba Monitor de Desempenho."),
             [AppErrorCode.MouseLockFailed] = new("PCH-6003", "Falha ao travar cursor na área de teste", "Verifique se a janela está visível e em foco.")
         };
 

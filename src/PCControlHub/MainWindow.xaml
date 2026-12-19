@@ -55,7 +55,7 @@
                         <TextBlock Text="Instalar Apps" />
                     </RadioButton>
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="4" Checked="OnNavChecked">
-                        <TextBlock Text="Overlay" />
+                        <TextBlock Text="Monitor de Desempenho" />
                     </RadioButton>
                     <RadioButton Style="{StaticResource SidebarNavButtonStyle}" GroupName="MainNav" Tag="5" Checked="OnNavChecked">
                         <TextBlock Text="Ferramentas &amp; Testes" />
@@ -648,8 +648,8 @@
                                         <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Salvar perfil" Command="{Binding AddGameProfileCommand}" />
                                         <WrapPanel VerticalAlignment="Center">
                                             <CheckBox Content="Limpar standby RAM ao iniciar" IsChecked="{Binding NewGamePurgeStandby}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
-                                            <CheckBox Content="Ligar Overlay automaticamente" IsChecked="{Binding NewGameAutoEnableOverlay}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
-                                            <CheckBox Content="Salvar preset atual do Overlay neste jogo" IsChecked="{Binding NewGameUseCurrentOverlayPreset}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
+                                            <CheckBox Content="Ligar Monitor de Desempenho automaticamente" IsChecked="{Binding NewGameAutoEnableOverlay}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
+                                            <CheckBox Content="Salvar preset atual do Monitor de Desempenho neste jogo" IsChecked="{Binding NewGameUseCurrentOverlayPreset}" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
                                         </WrapPanel>
                                     </DockPanel>
                                 </StackPanel>
@@ -1705,7 +1705,7 @@
                                             </StackPanel>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="Backup de Configurações &amp; Perfis (.pch)" FontWeight="SemiBold" />
-                                                <TextBlock Text="Exporte ou importe preferências, overlay, perfis de jogos, histórico de apps e lista de ignorados."
+                                                <TextBlock Text="Exporte ou importe preferências, Monitor de Desempenho, perfis de jogos, histórico de apps e lista de ignorados."
                                                            FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
                                             </StackPanel>
                                         </DockPanel>

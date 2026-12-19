@@ -4,6 +4,8 @@ using PCControlHub.Models;
 
 namespace PCControlHub.Services;
 
+public sealed record AutoStartState(bool IsEnabled, bool StartMinimized);
+
 public sealed class AutoStartService
 {
     private const string RunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
@@ -19,19 +21,33 @@ public sealed class AutoStartService
     public static string BuildRunCommand(string exePath, bool startMinimized)
         => startMinimized ? $"\"{exePath}\" --minimized" : $"\"{exePath}\"";
 
-    public Task<bool> IsAutoStartEnabledAsync()
+    public static AutoStartState ParseRunCommandState(string? rawCommand)
+    {
+        if (string.IsNullOrWhiteSpace(rawCommand))
+            return new AutoStartState(false, false);
+
+        bool minimized = rawCommand.Contains("--minimized", StringComparison.OrdinalIgnoreCase);
+        return new AutoStartState(true, minimized);
+    }
+
+    public static string ResolveElevationArgument(bool enabled, bool startMinimized)
+        => !enabled ? "disable" : (startMinimized ? "enable-minimized" : "enable");
+
+    public Task<AutoStartState> GetAutoStartStateAsync()
     {
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(RunKeyPath, writable: false);
             var val = key?.GetValue(ValueName) as string;
-            return Task.FromResult(!string.IsNullOrWhiteSpace(val));
+            return Task.FromResult(ParseRunCommandState(val));
         }
         catch
         {
-            return Task.FromResult(false);
+            return Task.FromResult(new AutoStartState(false, false));
         }
     }
+
+    public async Task<bool> IsAutoStartEnabledAsync() => (await GetAutoStartStateAsync()).IsEnabled;
 
     public async Task<CommandExecutionResult> SetAutoStartEnabledAsync(bool enabled, bool startMinimized)
     {
@@ -56,8 +72,10 @@ public sealed class AutoStartService
 
                 string command = BuildRunCommand(exePath, startMinimized);
                 key.SetValue(ValueName, command, RegistryValueKind.String);
-                _logger.RecordAction("Sistema", "Ativada inicialização com o Windows", newValue: command);
-                return new CommandExecutionResult(0, true, "Inicialização com o Windows ativada.");
+                _logger.RecordAction("Sistema", "Atualizada inicialização com o Windows", newValue: command);
+                return new CommandExecutionResult(0, true, startMinimized
+                    ? "Inicialização com o Windows ativada (iniciar minimizado)."
+                    : "Inicialização com o Windows ativada.");
             }
             else
             {

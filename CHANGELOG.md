@@ -2,6 +2,20 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.0.1-beta1]
+
+### Bandeja do Sistema e Inicialização com o Windows
+- Adicionadas opções marcáveis **Iniciar com o Windows** e **Iniciar minimizado** (habilitada apenas quando *Iniciar com o Windows* estiver ativa) no menu da bandeja, sincronizadas em tempo real com **Configurações** (`#16`).
+- Corrigida a atualização das preferências de inicialização com o Windows para usar elevação sob demanda em todas as alterações (incluindo alternância de `--minimized`), persistindo apenas após sucesso no registro e restaurando o estado real em caso de falha ou cancelamento do UAC (`#19`).
+- Removido o atalho **Limpar memória RAM** do menu da bandeja, mantendo a limpeza disponível no **Painel** e em **Otimizar** (`#18`).
+
+### Monitor de Desempenho
+- Renomeados os rótulos e textos visíveis de **Overlay** para **Monitor de Desempenho** em toda a interface, preservando total compatibilidade com os dados salvos em `.pch` (`#17`).
+- O item **Monitor de Desempenho** no menu da bandeja agora exibe marcador visual de ativo/inativo atualizado imediatamente por qualquer ação (bandeja, atalho, interface, perfil de jogo ou inicialização).
+
+### Qualidade
+- **51/51 testes unitários** aprovados em `Release`.
+
 ## [v2.0.0-beta.1]
 
 ### Execução sem Elevação Permanente (Elevação sob Demanda)

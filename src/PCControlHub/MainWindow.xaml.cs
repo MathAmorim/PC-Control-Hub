@@ -28,13 +28,16 @@ public partial class MainWindow : Window
 
         _trayService.Initialize();
         _trayService.RestoreRequested += () => Dispatcher.Invoke(RestoreFromTray);
-        _trayService.ToggleOverlayRequested += () => Dispatcher.Invoke(() => _viewModel.ToggleOverlayCommand.Execute(null));
-        _trayService.CleanRamRequested += () => Dispatcher.Invoke(() => _ = _viewModel.PurgeStandbyMemoryDirectAsync());
+        _trayService.TogglePerformanceMonitorRequested += () => Dispatcher.Invoke(() => _viewModel.ToggleOverlayCommand.Execute(null));
+        _trayService.ToggleStartWithWindowsRequested += () => Dispatcher.Invoke(() => _ = _viewModel.ToggleStartWithWindowsFromTrayAsync());
+        _trayService.ToggleStartMinimizedRequested += () => Dispatcher.Invoke(() => _ = _viewModel.ToggleStartMinimizedFromTrayAsync());
+        _trayService.MenuOpening += () => Dispatcher.Invoke(SyncTrayMenuState);
         _trayService.ExitRequested += () => Dispatcher.Invoke(() =>
         {
             _forceExit = true;
             Close();
         });
+        SyncTrayMenuState();
 
         _viewModel.HotkeyChanged += hotkey => Dispatcher.Invoke(() =>
         {
@@ -55,6 +58,12 @@ public partial class MainWindow : Window
             else if (args.PropertyName == nameof(MainViewModel.UiFontScale))
             {
                 ApplyUiScale(_viewModel.UiFontScale);
+            }
+            else if (args.PropertyName is nameof(MainViewModel.IsOverlayEnabled)
+                     or nameof(MainViewModel.StartWithWindows)
+                     or nameof(MainViewModel.StartMinimizedToTray))
+            {
+                SyncTrayMenuState();
             }
         };
         ColorPickerControl.ColorChanged += hex => _viewModel.ApplyPickedColor(hex);
@@ -93,6 +102,14 @@ public partial class MainWindow : Window
         {
             WindowState = WindowState.Maximized;
         }
+    }
+
+    private void SyncTrayMenuState()
+    {
+        _trayService.UpdateState(
+            _viewModel.IsOverlayEnabled,
+            _viewModel.StartWithWindows,
+            _viewModel.StartMinimizedToTray);
     }
 
     private void ApplySavedWindowPlacement()

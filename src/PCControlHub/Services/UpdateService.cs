@@ -51,6 +51,8 @@ public sealed class UpdateService
         string? bestTag = null;
         string? bestUrl = null;
         string? bestInstallerUrl = null;
+        string? bestInstallerName = null;
+        string? bestChecksumUrl = null;
 
         foreach (var item in doc.RootElement.EnumerateArray())
         {
@@ -69,7 +71,8 @@ public sealed class UpdateService
             {
                 bestTag = cleanTag;
                 bestUrl = htmlUrl;
-                bestInstallerUrl = ExtractSetupAssetUrl(item);
+                (bestInstallerUrl, bestInstallerName) = ExtractSetupAsset(item);
+                bestChecksumUrl = ExtractChecksumAssetUrl(item);
             }
         }
 
@@ -85,19 +88,54 @@ public sealed class UpdateService
             newer
                 ? $"Nova versão disponível: v{bestTag} (atual: v{currentVersion})."
                 : $"Você já está na versão mais recente (v{currentVersion}).",
-            bestInstallerUrl);
+            bestInstallerUrl,
+            ChecksumDownloadUrl: bestChecksumUrl,
+            InstallerFileName: bestInstallerName);
     }
 
     public async Task<CommandExecutionResult> DownloadAndInstallUpdateAsync(
         string installerDownloadUrl,
+        string? checksumDownloadUrl,
+        string? installerFileName,
         Action<string> onProgress,
+        AuditLoggerService? auditLogger = null,
         CancellationToken cancellationToken = default)
     {
+        if (string.IsNullOrWhiteSpace(checksumDownloadUrl))
+        {
+            const string reason = "A release não fornece arquivo de verificação SHA-256 (SHA256SUMS.txt). Execução bloqueada por segurança.";
+            auditLogger?.LogDiagnostic($"[PCH-5003] Atualização bloqueada: {reason}");
+            return new CommandExecutionResult(
+                -1,
+                false,
+                AppErrorCatalog.FormatMessage(AppErrorCode.UpdateInstallFailed, reason),
+                AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
+        }
+
+        string effectiveFileName = !string.IsNullOrWhiteSpace(installerFileName)
+            ? installerFileName
+            : Path.GetFileName(new Uri(installerDownloadUrl).AbsolutePath);
+
+        string tempInstaller = Path.Combine(Path.GetTempPath(), $"PCControlHub-Setup-Update-{Guid.NewGuid():N}.exe");
+        bool launchSucceeded = false;
+
         try
         {
-            string tempInstaller = Path.Combine(Path.GetTempPath(), $"PCControlHub-Setup-Update-{Guid.NewGuid():N}.exe");
             using var downloadClient = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
             downloadClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("PCControlHub", AppInfo.Version));
+
+            onProgress("Baixando manifesto de verificação (SHA-256)...");
+            string checksumsContent = await downloadClient.GetStringAsync(checksumDownloadUrl, cancellationToken);
+            if (InstallerVerificationService.ParseExpectedSha256(checksumsContent, effectiveFileName) == null)
+            {
+                const string reason = "Hash SHA-256 do instalador não encontrado no manifesto da release. Execução bloqueada.";
+                auditLogger?.LogDiagnostic($"[PCH-5003] Atualização bloqueada para {effectiveFileName}: hash ausente no manifesto.");
+                return new CommandExecutionResult(
+                    -1,
+                    false,
+                    AppErrorCatalog.FormatMessage(AppErrorCode.UpdateInstallFailed, reason),
+                    AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
+            }
 
             onProgress("Baixando instalador da atualização...");
             using var response = await downloadClient.GetAsync(installerDownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -127,6 +165,22 @@ public sealed class UpdateService
                 }
             }
 
+            onProgress("Validando integridade e autenticidade do instalador...");
+            var verification = InstallerVerificationService.VerifyInstaller(
+                tempInstaller,
+                effectiveFileName,
+                checksumsContent);
+
+            if (!verification.IsValid)
+            {
+                auditLogger?.LogDiagnostic($"[PCH-5003] Validação do instalador rejeitada ({effectiveFileName}): {verification.Message}");
+                return new CommandExecutionResult(
+                    -1,
+                    false,
+                    AppErrorCatalog.FormatMessage(AppErrorCode.UpdateInstallFailed, verification.Message),
+                    AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
+            }
+
             onProgress("Iniciando instalador silencioso...");
             var psi = new ProcessStartInfo
             {
@@ -135,15 +189,69 @@ public sealed class UpdateService
                 UseShellExecute = true
             };
             Process.Start(psi);
-            return new CommandExecutionResult(0, true, "Instalador iniciado. O aplicativo será reiniciado automaticamente.");
+            launchSucceeded = true;
+            auditLogger?.RecordAction("Atualização", $"Instalador validado e iniciado ({effectiveFileName})", newValue: verification.ComputedSha256?[..16]);
+            return new CommandExecutionResult(0, true, "Instalador validado e iniciado. O aplicativo será reiniciado automaticamente.");
+        }
+        catch (OperationCanceledException)
+        {
+            auditLogger?.LogDiagnostic("[PCH-5003] Download/instalação de atualização cancelado pelo usuário.");
+            return new CommandExecutionResult(
+                -1,
+                false,
+                "Download da atualização cancelado.",
+                AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
         }
         catch (Exception ex)
         {
-            return new CommandExecutionResult(-1, false, AppErrorCatalog.FormatMessage(AppErrorCode.UpdateInstallFailed, ex.Message), AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
+            auditLogger?.LogDiagnostic($"[PCH-5003] Falha ao baixar/validar atualização: {ex.GetType().Name}: {ex.Message}");
+            return new CommandExecutionResult(
+                -1,
+                false,
+                AppErrorCatalog.FormatMessage(AppErrorCode.UpdateInstallFailed, ex.Message),
+                AppErrorCatalog.CodeOf(AppErrorCode.UpdateInstallFailed));
+        }
+        finally
+        {
+            if (!launchSucceeded)
+                TryDeleteTempFile(tempInstaller);
         }
     }
 
-    private static string? ExtractSetupAssetUrl(JsonElement releaseItem)
+    private static void TryDeleteTempFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Ignora se o arquivo temporário já foi removido ou está bloqueado
+        }
+    }
+
+    private static (string? Url, string? FileName) ExtractSetupAsset(JsonElement releaseItem)
+    {
+        if (!releaseItem.TryGetProperty("assets", out var assetsEl) || assetsEl.ValueKind != JsonValueKind.Array)
+            return (null, null);
+
+        foreach (var asset in assetsEl.EnumerateArray())
+        {
+            string? name = asset.TryGetProperty("name", out var nEl) ? nEl.GetString() : null;
+            string? dl = asset.TryGetProperty("browser_download_url", out var dEl) ? dEl.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(name)
+                && !string.IsNullOrWhiteSpace(dl)
+                && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                && name.Contains("Setup", StringComparison.OrdinalIgnoreCase))
+            {
+                return (dl, name);
+            }
+        }
+        return (null, null);
+    }
+
+    private static string? ExtractChecksumAssetUrl(JsonElement releaseItem)
     {
         if (!releaseItem.TryGetProperty("assets", out var assetsEl) || assetsEl.ValueKind != JsonValueKind.Array)
             return null;
@@ -154,8 +262,8 @@ public sealed class UpdateService
             string? dl = asset.TryGetProperty("browser_download_url", out var dEl) ? dEl.GetString() : null;
             if (!string.IsNullOrWhiteSpace(name)
                 && !string.IsNullOrWhiteSpace(dl)
-                && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-                && name.Contains("Setup", StringComparison.OrdinalIgnoreCase))
+                && (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase)))
             {
                 return dl;
             }

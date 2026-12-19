@@ -2,6 +2,24 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.0.0-beta.1]
+
+### Execução sem Elevação Permanente (Elevação sob Demanda)
+- A interface agora inicia em **modo de usuário padrão (`asInvoker`)**, sem solicitar UAC ao abrir o aplicativo (`#14`).
+- Operações que exigem privilégios administrativos solicitam elevação sob demanda por meio de auxiliar com lista fechada (*allowlist*) e validação estrita de argumentos; cancelar o UAC interrompe a ação sem deixar alterações parciais.
+- Novo indicador de privilégios em **Configurações** com botão opcional **Reiniciar como administrador** para uso contínuo de captura ETW/sensores protegidos.
+
+### Aparência, Janela e Acessibilidade
+- Novo seletor de **Tema (Escuro / Claro)** com contraste ajustado e controle de **Escala de texto** (90% a 125%) em **Configurações** (`#11`).
+- Persistência de tamanho, posição e estado maximizado da janela com validação automática de área visível ao desconectar/reconectar monitores.
+- Foco visível por teclado e rótulos de acessibilidade aprimorados nos controles principais.
+
+### Base Consolidada
+- Inclui integralmente todas as melhorias da `v1.5.0` e `v1.5.1` (modal de atualização sem linha de origem, notas completas formatadas sem Markdown bruto e barra de rolagem).
+
+### Qualidade
+- **50/50 testes unitários** aprovados em `Release`.
+
 ## [v1.5.1]
 
 ### Atualizador

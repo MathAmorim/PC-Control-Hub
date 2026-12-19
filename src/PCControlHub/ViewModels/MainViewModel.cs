@@ -642,8 +642,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task ToggleAutoStartInternalAsync(bool enable)
     {
-        var res = await _autoStartService.SetAutoStartEnabledAsync(enable, StartMinimizedToTray);
-        ShowNotice(res.Summary);
+        CommandExecutionResult res;
+        if (ElevationHelperService.IsCurrentProcessElevated())
+        {
+            res = await _autoStartService.SetAutoStartEnabledAsync(enable, StartMinimizedToTray);
+        }
+        else
+        {
+            string mode = !enable ? "disable" : (StartMinimizedToTray ? "enable-minimized" : "enable");
+            res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.ConfigureAutoStart, mode);
+            if (res.Success) ReloadAuditLogs();
+        }
+        ShowNotice(res.Summary, isError: !res.Success);
     }
 
     // Gatilhos de persistência imediata do Overlay
@@ -1494,8 +1504,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RiskLevel.Low,
             async () =>
             {
-                var res = await _restorePointService.CreateRestorePointAsync("PC Control Hub - Ponto Preventivo", force: true);
-                ShowNotice(res.Summary);
+                CommandExecutionResult res;
+                if (ElevationHelperService.IsCurrentProcessElevated())
+                {
+                    res = await _restorePointService.CreateRestorePointAsync("PC Control Hub - Ponto Preventivo", force: true);
+                }
+                else
+                {
+                    res = await ElevationHelperService.InvokeElevatedActionAsync(
+                        PrivilegedActionKind.CreateRestorePoint,
+                        "PC Control Hub - Ponto Preventivo");
+                    if (res.Success) ReloadAuditLogs();
+                }
+                ShowNotice(res.Summary, isError: !res.Success);
             });
     }
 
@@ -1512,8 +1533,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 if (rec.Id == "purge-standby-ram")
                 {
-                    var res = await _memoryService.PurgeStandbyListAsync();
-                    ShowNotice(res.Message);
+                    var (ok, msg) = await ExecutePurgeStandbyRamAsync();
+                    ShowNotice(msg, isError: !ok);
                 }
                 else if (rec.Id == "clean-temp-files")
                 {
@@ -1545,18 +1566,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RiskLevel.Low,
             async () =>
             {
-                var res = await _memoryService.PurgeStandbyListAsync();
-                ShowNotice(res.Message, !res.Success);
+                var (ok, msg) = await ExecutePurgeStandbyRamAsync();
+                ShowNotice(msg, isError: !ok);
                 await RefreshSystemSnapshotAsync();
             });
     }
 
     public async Task PurgeStandbyMemoryDirectAsync()
     {
-        var res = await _memoryService.PurgeStandbyListAsync();
+        var (ok, msg) = await ExecutePurgeStandbyRamAsync();
         MemorySnapshot = _memoryService.GetSnapshot();
         EvaluateHealth();
-        ShowNotice(res.Message, !res.Success);
+        ShowNotice(msg, isError: !ok);
+    }
+
+    private async Task<(bool Success, string Message)> ExecutePurgeStandbyRamAsync()
+    {
+        if (ElevationHelperService.IsCurrentProcessElevated())
+        {
+            var res = await _memoryService.PurgeStandbyListAsync();
+            return (res.Success, res.Message);
+        }
+
+        var elevRes = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.PurgeStandbyRam);
+        if (elevRes.Success) ReloadAuditLogs();
+        return (elevRes.Success, elevRes.Summary);
     }
 
     [RelayCommand]
@@ -1903,8 +1937,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RiskLevel.Low,
             async () =>
             {
-                var res = await _maintenanceService.SetPowerPlanAsync(plan);
-                ShowNotice(res.Summary);
+                CommandExecutionResult res;
+                if (ElevationHelperService.IsCurrentProcessElevated())
+                {
+                    res = await _maintenanceService.SetPowerPlanAsync(plan);
+                }
+                else
+                {
+                    res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.SetPowerPlan, plan.Guid.ToString());
+                    if (res.Success) ReloadAuditLogs();
+                }
+                ShowNotice(res.Summary, isError: !res.Success);
                 await RefreshSystemSnapshotAsync();
             });
     }
@@ -2366,13 +2409,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         MaintenanceOutputLines.Clear();
         MaintenanceOutputLines.Add($"> {exe} {args}");
 
+        if (!ElevationHelperService.IsCurrentProcessElevated())
+        {
+            PrivilegedActionKind? kind = exe.ToLowerInvariant() switch
+            {
+                "ipconfig.exe" => PrivilegedActionKind.FlushDns,
+                "sfc.exe" => PrivilegedActionKind.SfcScan,
+                "dism.exe" => PrivilegedActionKind.DismRestoreHealth,
+                _ => null
+            };
+
+            if (kind.HasValue)
+            {
+                MaintenanceOutputLines.Add("Solicitando elevação administrativa sob demanda (UAC)...");
+                var elevRes = await ElevationHelperService.InvokeElevatedActionAsync(kind.Value);
+                MaintenanceOutputLines.Add(elevRes.Summary);
+                if (elevRes.Success) ReloadAuditLogs();
+                ShowNotice(elevRes.Summary, isError: !elevRes.Success);
+                return;
+            }
+        }
+
         var res = await _maintenanceService.RunMaintenanceCommandAsync(
             exe,
             args,
             title,
             line => System.Windows.Application.Current?.Dispatcher.Invoke(() => MaintenanceOutputLines.Add(line)));
 
-        ShowNotice(res.Summary);
+        ShowNotice(res.Summary, isError: !res.Success);
     }
 
     private void OpenConfirmationModal(

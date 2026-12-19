@@ -11,6 +11,8 @@ public enum PrivilegedActionKind
 {
     PurgeStandbyRam,
     FlushDns,
+    SfcScan,
+    DismRestoreHealth,
     SetPowerPlan,
     CreateRestorePoint,
     ConfigureWeeklyReview,
@@ -49,6 +51,8 @@ public static class ElevationHelperService
         {
             case PrivilegedActionKind.PurgeStandbyRam:
             case PrivilegedActionKind.FlushDns:
+            case PrivilegedActionKind.SfcScan:
+            case PrivilegedActionKind.DismRestoreHealth:
                 return true;
 
             case PrivilegedActionKind.SetPowerPlan:
@@ -102,13 +106,14 @@ public static class ElevationHelperService
             return new CommandExecutionResult(-1, false, "Executável do aplicativo não localizado para elevação sob demanda.");
 
         string resultFile = Path.Combine(Path.GetTempPath(), $"pch-elev-{Guid.NewGuid():N}.json");
+        string dataDir = AppPaths.DataDirectory;
         try
         {
             string safeArg = string.IsNullOrWhiteSpace(argument) ? string.Empty : $" --action-arg \"{argument.Replace("\"", "")}\"";
             var psi = new ProcessStartInfo
             {
                 FileName = exePath,
-                Arguments = $"--elevated-action {kind}{safeArg} --result-file \"{resultFile}\"",
+                Arguments = $"--elevated-action {kind}{safeArg} --data-dir \"{dataDir}\" --result-file \"{resultFile}\"",
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden
@@ -154,6 +159,7 @@ public static class ElevationHelperService
     {
         string? rawAction = GetArgValue(args, "--elevated-action");
         string? actionArg = GetArgValue(args, "--action-arg");
+        string? dataDir = GetArgValue(args, "--data-dir");
         string? resultFile = GetArgValue(args, "--result-file");
 
         string? err = null;
@@ -168,8 +174,8 @@ public static class ElevationHelperService
         }
         else
         {
-            var store = new AppDataStore();
-            var logger = new AuditLoggerService(store);
+            var store = new AppDataStore(string.IsNullOrWhiteSpace(dataDir) ? null : dataDir);
+            var logger = new AuditLoggerService(store, string.IsNullOrWhiteSpace(dataDir) ? null : dataDir);
             result = await ExecuteAllowlistedAsync(kind, actionArg, logger);
         }
 
@@ -200,12 +206,18 @@ public static class ElevationHelperService
             case PrivilegedActionKind.FlushDns:
                 return await new MaintenanceService(logger).RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Limpar Cache DNS", _ => { });
 
+            case PrivilegedActionKind.SfcScan:
+                return await new MaintenanceService(logger).RunMaintenanceCommandAsync("sfc.exe", "/scannow", "Verificação de arquivos do sistema", _ => { });
+
+            case PrivilegedActionKind.DismRestoreHealth:
+                return await new MaintenanceService(logger).RunMaintenanceCommandAsync("dism.exe", "/Online /Cleanup-Image /RestoreHealth", "Reparo da imagem do Windows", _ => { });
+
             case PrivilegedActionKind.SetPowerPlan:
                 Guid planGuid = Guid.Parse(arg!);
                 return await new MaintenanceService(logger).SetPowerPlanAsync(new PowerPlanInfo(planGuid, "Plano selecionado", false));
 
             case PrivilegedActionKind.CreateRestorePoint:
-                return await new RestorePointService(logger).CreateRestorePointAsync(arg!);
+                return await new RestorePointService(logger).CreateRestorePointAsync(arg!, force: true);
 
             case PrivilegedActionKind.ConfigureAutoStart:
                 var autoStart = new AutoStartService(logger);

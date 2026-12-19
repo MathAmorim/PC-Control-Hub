@@ -1182,6 +1182,11 @@
                                                    FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding FpsCaptureDiagnosticText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
                                                    Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        <Button Style="{StaticResource SecondaryButtonStyle}"
+                                                Content="Ativar serviço de telemetria"
+                                                Command="{Binding InstallTelemetryServiceCommand}"
+                                                Visibility="{Binding ShowInstallTelemetryServiceButton, Converter={StaticResource BoolToVis}}"
+                                                HorizontalAlignment="Left" Padding="12,6" MinHeight="32" Margin="0,8,0,0" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Top">
                                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Restaurar padrão" Command="{Binding ResetOverlayToDefaultsCommand}" Margin="0,0,8,0" />

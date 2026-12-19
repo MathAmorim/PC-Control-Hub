@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("2.0.3", AppInfo.Version);
+        Assert.Equal("2.1.0-b1", AppInfo.Version);
     }
 
     [Fact]
@@ -1153,5 +1153,86 @@ public sealed class CoreServicesTests
         Assert.Equal("CPU", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Cpu));
         Assert.Equal("GPU", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Gpu));
         Assert.Equal("RAM", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Ram));
+    }
+
+    [Fact]
+    public void TelemetryPipeProtocol_ValidatesCommandsAndRoundTripsSnapshot()
+    {
+        Assert.True(TelemetryPipeProtocol.TryParseRequest("PING", out var pingCmd, out _));
+        Assert.Equal(TelemetryPipeCommand.Ping, pingCmd);
+
+        Assert.True(TelemetryPipeProtocol.TryParseRequest("RESET", out var resetCmd, out _));
+        Assert.Equal(TelemetryPipeCommand.Reset, resetCmd);
+
+        Assert.True(TelemetryPipeProtocol.TryParseRequest("QUERY 4321", out var queryCmd, out int pid));
+        Assert.Equal(TelemetryPipeCommand.Query, queryCmd);
+        Assert.Equal(4321, pid);
+
+        Assert.False(TelemetryPipeProtocol.TryParseRequest("QUERY 4", out _, out _));
+        Assert.False(TelemetryPipeProtocol.TryParseRequest("QUERY -10", out _, out _));
+        Assert.False(TelemetryPipeProtocol.TryParseRequest("EXEC whoami", out _, out _));
+        Assert.False(TelemetryPipeProtocol.TryParseRequest(new string('A', TelemetryPipeProtocol.MaxRequestLength + 1), out _, out _));
+
+        var sample = new FrameMetricsSnapshot(4321, 144, 6.9, 120, 110, 165, null, "DXGI/DX12");
+        string json = TelemetryPipeProtocol.SerializeSnapshot(sample);
+        var restored = TelemetryPipeProtocol.DeserializeSnapshot(json);
+        Assert.NotNull(restored);
+        Assert.Equal(4321, restored!.ProcessId);
+        Assert.Equal(144, restored.Fps);
+        Assert.Equal(6.9, restored.FrameTimeMs);
+        Assert.Equal("DXGI/DX12", restored.CaptureApi);
+
+        Assert.Equal("NONE", TelemetryPipeProtocol.SerializeSnapshot(null));
+        Assert.Null(TelemetryPipeProtocol.DeserializeSnapshot("NONE"));
+    }
+
+    [Fact]
+    public void ElevationHelperService_AllowsInstallTelemetryServiceAction()
+    {
+        Assert.True(ElevationHelperService.TryParseAction("InstallTelemetryService", out var kind));
+        Assert.Equal(PrivilegedActionKind.InstallTelemetryService, kind);
+        Assert.True(ElevationHelperService.ValidateActionArgument(kind, null, out _));
+    }
+
+    [Fact]
+    public void TelemetryPipeServer_HandlesPingQueryResetAndRejectsUnknownCommands()
+    {
+        string pipeName = "PCControlHub.Telemetry.Test." + Guid.NewGuid().ToString("N");
+        bool resetCalled = false;
+        var expected = new FrameMetricsSnapshot(9876, 120, 8.3, 98, 90, 144, null, "WDDM/Vulkan");
+
+        using var server = new TelemetryPipeServer(pipeName, (cmd, pid) =>
+        {
+            switch (cmd)
+            {
+                case TelemetryPipeCommand.Ping:
+                    return "PONG";
+                case TelemetryPipeCommand.Reset:
+                    resetCalled = true;
+                    return "OK";
+                case TelemetryPipeCommand.Query:
+                    return pid == 9876
+                        ? TelemetryPipeProtocol.SerializeSnapshot(expected)
+                        : "NONE";
+                default:
+                    return "ERR";
+            }
+        }, applyServiceAcl: false);
+
+        server.Start();
+        Thread.Sleep(80);
+
+        Assert.Equal("PONG", TelemetryPipeProtocol.SendRequest("PING", pipeName, 1000));
+
+        string? queryResp = TelemetryPipeProtocol.SendRequest("QUERY 9876", pipeName, 1000);
+        var parsed = TelemetryPipeProtocol.DeserializeSnapshot(queryResp);
+        Assert.NotNull(parsed);
+        Assert.Equal(120, parsed!.Fps);
+        Assert.Equal("WDDM/Vulkan", parsed.CaptureApi);
+
+        Assert.Equal("NONE", TelemetryPipeProtocol.SendRequest("QUERY 5555", pipeName, 1000));
+        Assert.Equal("OK", TelemetryPipeProtocol.SendRequest("RESET", pipeName, 1000));
+        Assert.True(resetCalled);
+        Assert.Equal("ERR", TelemetryPipeProtocol.SendRequest("INVALID_CMD", pipeName, 1000));
     }
 }

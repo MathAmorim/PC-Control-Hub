@@ -2,6 +2,17 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.1.0-b1]
+
+### Monitor de Desempenho sem UAC (Serviço em Segundo Plano)
+- Novo serviço de telemetria em segundo plano (`PCControlHubTelemetry`), instalado e atualizado automaticamente pelo instalador do PC Control Hub e removido na desinstalação.
+- O **Monitor de Desempenho (Overlay + FPS)** agora funciona normalmente com a interface em **modo de usuário padrão (sem pedir UAC)**, mantendo captura via ETW (100% compatível com anti-cheats, sem injeção de DLL).
+- Economia de recursos em repouso: o serviço ativa a sessão ETW somente enquanto o Monitor de Desempenho está consultando quadros e desliga automaticamente após 10 segundos de inatividade.
+- Para uso portátil, foi adicionado o botão **Ativar serviço de telemetria** na seção de pré-visualização quando o serviço ainda não estiver instalado.
+
+### Qualidade
+- **59/59 testes unitários** aprovados em `Release`.
+
 ## [v2.0.3]
 
 ### Atualização e Privilégios

@@ -201,6 +201,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _networkDiagnosticSummary = "Execute o diagnóstico completo para testar DNS, ICMP, TCP/HTTPS (443) e rota.";
     [ObservableProperty] private bool _isNetworkDiagnosticRunning;
     [ObservableProperty] private string _fpsCaptureDiagnosticText = "Monitor de FPS parado";
+    [ObservableProperty] private bool _showInstallTelemetryServiceButton;
 
     // Configurações do Sistema & Bandeja
     [ObservableProperty] private bool _includeBetaUpdates;
@@ -922,6 +923,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _frameMonitorService.Start();
             FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
+            ShowInstallTelemetryServiceButton = _frameMonitorService.CaptureState == FpsCaptureState.PermissionDenied;
             _overlayWindow ??= new OverlayWindow();
             RefreshOverlayAndPreview();
             if (showNotice)
@@ -932,6 +934,41 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _overlayWindow?.Hide();
             _frameMonitorService.Stop();
             FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
+            ShowInstallTelemetryServiceButton = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallTelemetryServiceAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        BusyMessage = "Ativando serviço de telemetria...";
+        try
+        {
+            var res = ElevationHelperService.IsCurrentProcessElevated()
+                ? await TelemetryServiceInstaller.InstallOrUpdateAndStartAsync()
+                : await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.InstallTelemetryService);
+
+            if (res.Success)
+            {
+                _frameMonitorService.Stop();
+                if (IsOverlayEnabled)
+                    _frameMonitorService.Start();
+                FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
+                ShowInstallTelemetryServiceButton = _frameMonitorService.CaptureState == FpsCaptureState.PermissionDenied;
+                RefreshOverlayAndPreview();
+                ShowNotice(res.Summary);
+            }
+            else
+            {
+                ShowNotice(res.Summary, isError: true);
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyMessage = string.Empty;
         }
     }
 
@@ -941,6 +978,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var effectiveSettings = _activeGameOverlayOverride ?? previewSettings;
         var frameStats = _frameMonitorService.IsRunning ? _frameMonitorService.GetForegroundStats() : null;
         FpsCaptureDiagnosticText = _frameMonitorService.DiagnosticStatusText;
+        ShowInstallTelemetryServiceButton = IsOverlayEnabled && _frameMonitorService.CaptureState == FpsCaptureState.PermissionDenied;
 
         if (IsOverlayEnabled && _overlayWindow != null)
         {

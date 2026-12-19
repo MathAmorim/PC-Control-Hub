@@ -16,7 +16,8 @@ public enum PrivilegedActionKind
     SetPowerPlan,
     CreateRestorePoint,
     ConfigureWeeklyReview,
-    ConfigureAutoStart
+    ConfigureAutoStart,
+    InstallTelemetryService
 }
 
 /// <summary>
@@ -53,6 +54,7 @@ public static class ElevationHelperService
             case PrivilegedActionKind.FlushDns:
             case PrivilegedActionKind.SfcScan:
             case PrivilegedActionKind.DismRestoreHealth:
+            case PrivilegedActionKind.InstallTelemetryService:
                 return true;
 
             case PrivilegedActionKind.SetPowerPlan:
@@ -221,6 +223,12 @@ public static class ElevationHelperService
 
             case PrivilegedActionKind.ConfigureAutoStart:
                 return await new AutoStartService(logger).RemoveLegacySystemAutoStartAsync();
+
+            case PrivilegedActionKind.InstallTelemetryService:
+                var svcRes = await TelemetryServiceInstaller.InstallOrUpdateAndStartAsync();
+                if (svcRes.Success)
+                    logger.RecordAction("Telemetria", "Serviço de telemetria instalado e iniciado");
+                return svcRes;
 
             case PrivilegedActionKind.ConfigureWeeklyReview:
                 var sched = new ScheduledMaintenanceService(logger);

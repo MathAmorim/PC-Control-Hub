@@ -47,28 +47,52 @@ public sealed class FrameMonitorService : IDisposable
 
     private TraceEventSession? _session;
     private Thread? _thread;
+    private bool _useTelemetryPipe;
+    private int _consecutivePipeFailures;
     private readonly object _lock = new();
     private readonly Dictionary<int, Queue<double>> _presents = new();
     private readonly Dictionary<int, long> _lastSeen = new();
     private readonly Dictionary<int, string> _processApi = new();
     private readonly Dictionary<int, (double Min, double Max)> _sessionMinMax = new();
 
-    public bool IsRunning => _thread?.IsAlive == true;
+    public bool IsRunning => _useTelemetryPipe || _thread?.IsAlive == true;
+    public bool IsUsingTelemetryService => _useTelemetryPipe;
     public FpsCaptureState CaptureState { get; private set; } = FpsCaptureState.Stopped;
     public string? LastError { get; private set; }
 
     public string DiagnosticStatusText => CaptureState switch
     {
-        FpsCaptureState.Active => "Captura ativa (DXGI / DX12 / D3D9 / Vulkan via ETW)",
-        FpsCaptureState.WaitingForGame => "Aguardando jogo em foco (sem quadros recentes)",
-        FpsCaptureState.PermissionDenied => "Permissão insuficiente para sessão ETW (execute como administrador)",
-        FpsCaptureState.Error => $"Falha na captura ETW: {LastError ?? "erro desconhecido"}",
+        FpsCaptureState.Active => _useTelemetryPipe
+            ? "Captura ativa (serviço em segundo plano)"
+            : "Captura ativa (DXGI / DX12 / D3D9 / Vulkan)",
+        FpsCaptureState.WaitingForGame => _useTelemetryPipe
+            ? "Aguardando jogo em foco"
+            : "Aguardando jogo em foco (sem quadros recentes)",
+        FpsCaptureState.PermissionDenied => "Serviço de telemetria inativo — ative para medir FPS sem executar como administrador",
+        FpsCaptureState.Error => $"Falha na captura de FPS: {LastError ?? "erro desconhecido"}",
         _ => "Monitor de FPS parado"
     };
 
     public void Start()
     {
         if (IsRunning) return;
+
+        if (!ElevationHelperService.IsCurrentProcessElevated() && TelemetryServiceInstaller.IsPipeAvailable())
+        {
+            _useTelemetryPipe = true;
+            _consecutivePipeFailures = 0;
+            LastError = null;
+            CaptureState = FpsCaptureState.WaitingForGame;
+            return;
+        }
+
+        StartLocalEtwOnly();
+    }
+
+    public void StartLocalEtwOnly()
+    {
+        if (_thread?.IsAlive == true) return;
+        _useTelemetryPipe = false;
 
         try
         {
@@ -121,6 +145,8 @@ public sealed class FrameMonitorService : IDisposable
 
     public void Stop()
     {
+        _useTelemetryPipe = false;
+        _consecutivePipeFailures = 0;
         try { _session?.Dispose(); }
         catch { }
         _session = null;
@@ -130,6 +156,12 @@ public sealed class FrameMonitorService : IDisposable
 
     public void ResetSessionPeaks()
     {
+        if (_useTelemetryPipe)
+        {
+            TelemetryPipeProtocol.SendRequest("RESET", connectTimeoutMs: 150);
+            return;
+        }
+
         lock (_lock)
         {
             _sessionMinMax.Clear();
@@ -141,6 +173,45 @@ public sealed class FrameMonitorService : IDisposable
 
     public static bool IsEligibleForegroundProcess(int processId, int selfProcessId) =>
         processId > 4 && processId != selfProcessId;
+
+    public FrameMetricsSnapshot? GetStatsForProcess(int pid)
+    {
+        if (_thread?.IsAlive != true || pid <= 4)
+            return null;
+
+        double[] ts;
+        string api;
+        lock (_lock)
+        {
+            PruneExpiredLocked();
+            if (!_presents.TryGetValue(pid, out var q) || q.Count < 3)
+                return null;
+            if (!_lastSeen.TryGetValue(pid, out long seen) || !IsSampleFresh(Stopwatch.GetElapsedTime(seen).TotalSeconds))
+                return null;
+            ts = q.ToArray();
+            api = _processApi.TryGetValue(pid, out var detectedApi) ? detectedApi : "DXGI";
+        }
+
+        var snapshot = ComputeFrameStats(pid, ts);
+        if (snapshot == null)
+            return null;
+
+        lock (_lock)
+        {
+            if (_sessionMinMax.TryGetValue(pid, out var mm))
+            {
+                double min = Math.Min(mm.Min, snapshot.Fps);
+                double max = Math.Max(mm.Max, snapshot.Fps);
+                _sessionMinMax[pid] = (min, max);
+                return snapshot with { MinFps = min, MaxFps = max, CaptureApi = api };
+            }
+            else
+            {
+                _sessionMinMax[pid] = (snapshot.Fps, snapshot.Fps);
+                return snapshot with { CaptureApi = api };
+            }
+        }
+    }
 
     public FrameMetricsSnapshot? GetForegroundStats()
     {
@@ -161,26 +232,33 @@ public sealed class FrameMonitorService : IDisposable
             return null;
         }
 
-        double[] ts;
-        string api;
-        lock (_lock)
+        FrameMetricsSnapshot? snapshot;
+        if (_useTelemetryPipe)
         {
-            PruneExpiredLocked();
-            if (!_presents.TryGetValue(pid, out var q) || q.Count < 3)
+            string? response = TelemetryPipeProtocol.SendRequest($"QUERY {pid}", connectTimeoutMs: 150);
+            if (response == null)
             {
-                CaptureState = FpsCaptureState.WaitingForGame;
+                _consecutivePipeFailures++;
+                if (_consecutivePipeFailures >= 5)
+                {
+                    _useTelemetryPipe = false;
+                    CaptureState = FpsCaptureState.PermissionDenied;
+                }
+                else
+                {
+                    CaptureState = FpsCaptureState.WaitingForGame;
+                }
                 return null;
             }
-            if (!_lastSeen.TryGetValue(pid, out long seen) || !IsSampleFresh(Stopwatch.GetElapsedTime(seen).TotalSeconds))
-            {
-                CaptureState = FpsCaptureState.WaitingForGame;
-                return null;
-            }
-            ts = q.ToArray();
-            api = _processApi.TryGetValue(pid, out var detectedApi) ? detectedApi : "DXGI";
+
+            _consecutivePipeFailures = 0;
+            snapshot = TelemetryPipeProtocol.DeserializeSnapshot(response);
+        }
+        else
+        {
+            snapshot = GetStatsForProcess(pid);
         }
 
-        var snapshot = ComputeFrameStats(pid, ts);
         if (snapshot == null)
         {
             CaptureState = FpsCaptureState.WaitingForGame;
@@ -203,21 +281,7 @@ public sealed class FrameMonitorService : IDisposable
         if (bounds == null && GetWindowRect(hwnd, out RECT rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
             bounds = new GameWindowBounds(rect.Left, rect.Top, rect.Right, rect.Bottom);
 
-        lock (_lock)
-        {
-            if (_sessionMinMax.TryGetValue(pid, out var mm))
-            {
-                double min = Math.Min(mm.Min, snapshot.Fps);
-                double max = Math.Max(mm.Max, snapshot.Fps);
-                _sessionMinMax[pid] = (min, max);
-                return snapshot with { MinFps = min, MaxFps = max, WindowBounds = bounds, CaptureApi = api };
-            }
-            else
-            {
-                _sessionMinMax[pid] = (snapshot.Fps, snapshot.Fps);
-                return snapshot with { WindowBounds = bounds, CaptureApi = api };
-            }
-        }
+        return snapshot with { WindowBounds = bounds };
     }
 
     public static FrameMetricsSnapshot? ComputeFrameStats(int processId, IReadOnlyList<double> timestampsMs)

@@ -277,6 +277,63 @@ public sealed class UpdateService
         return null;
     }
 
+    public static string FormatReleaseNotesForDisplay(string? markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown))
+            return "Sem notas adicionais para esta versão.";
+
+        var outputLines = new List<string>();
+        foreach (string rawLine in markdown.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+        {
+            string line = rawLine.Trim();
+
+            if (string.IsNullOrEmpty(line))
+            {
+                if (outputLines.Count > 0 && !string.IsNullOrEmpty(outputLines[^1]))
+                    outputLines.Add(string.Empty);
+                continue;
+            }
+
+            // Ignora linha de cabeçalho redundante ("## Novidades da v...") e link de comparação
+            if (line.StartsWith("## ", StringComparison.Ordinal)
+                || line.StartsWith("**Full Changelog**", StringComparison.OrdinalIgnoreCase)
+                || line.StartsWith("Full Changelog:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Remove links Markdown [texto](url) -> texto
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"\[([^\]]+)\]\([^)]+\)", "$1");
+            // Remove marcações inline de negrito, itálico e código
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"\*\*([^*]+)\*\*", "$1");
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"\*([^*]+)\*", "$1");
+            line = line.Replace("`", string.Empty);
+
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                string heading = line[4..].Trim();
+                if (outputLines.Count > 0 && !string.IsNullOrEmpty(outputLines[^1]))
+                    outputLines.Add(string.Empty);
+                outputLines.Add(heading);
+            }
+            else if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal))
+            {
+                outputLines.Add("• " + line[2..].Trim());
+            }
+            else
+            {
+                outputLines.Add(line);
+            }
+        }
+
+        while (outputLines.Count > 0 && string.IsNullOrEmpty(outputLines[^1]))
+            outputLines.RemoveAt(outputLines.Count - 1);
+
+        return outputLines.Count > 0
+            ? string.Join(Environment.NewLine, outputLines)
+            : "Sem notas adicionais para esta versão.";
+    }
+
     public static bool IsNewerVersion(string current, string latest)
     {
         static (Version Ver, bool IsPrerelease, string Prerelease) Parse(string raw)

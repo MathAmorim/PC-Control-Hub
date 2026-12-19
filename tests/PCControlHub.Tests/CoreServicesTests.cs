@@ -985,4 +985,29 @@ public sealed class CoreServicesTests
         Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.CreateRestorePoint, "Antes da otimizacao", out _));
         Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.CreateRestorePoint, "bad & cmd", out _));
     }
+
+    [Fact]
+    public void UpdateService_FormatsMarkdownReleaseNotesCleanlyForUi()
+    {
+        const string markdown = """
+            ## Novidades da v1.5.0 (Estável)
+
+            ### Monitor de FPS e Overlay
+            - Suporte a `DxgKrnl` para **DX12** e **Vulkan** (`#4`).
+            - Estado *Captura ativa* no Overlay.
+
+            **Full Changelog**: https://github.com/MathAmorim/PC-Control-Hub/compare/v1.4.0...v1.5.0
+            """;
+
+        string formatted = UpdateService.FormatReleaseNotesForDisplay(markdown);
+
+        Assert.DoesNotContain("##", formatted);
+        Assert.DoesNotContain("###", formatted);
+        Assert.DoesNotContain("**", formatted);
+        Assert.DoesNotContain("`", formatted);
+        Assert.DoesNotContain("Full Changelog", formatted);
+        Assert.Contains("Monitor de FPS e Overlay", formatted);
+        Assert.Contains("• Suporte a DxgKrnl para DX12 e Vulkan (#4).", formatted);
+        Assert.Contains("• Estado Captura ativa no Overlay.", formatted);
+    }
 }

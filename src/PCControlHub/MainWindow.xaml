@@ -1821,7 +1821,7 @@
         <Grid Grid.ColumnSpan="2"
               Background="#BF000000"
               Visibility="{Binding IsModalOpen, Converter={StaticResource BoolToVis}}">
-            <Border Style="{StaticResource PanelCardStyle}" Width="500" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
+            <Border Style="{StaticResource PanelCardStyle}" Width="540" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,14">
                         <TextBlock Text="{Binding ModalTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -1833,7 +1833,9 @@
                         <TextBlock Text="{Binding ModalRiskLabel}" FontSize="12" Foreground="{StaticResource AccentBrush}" />
                     </Border>
 
-                    <TextBlock Text="{Binding ModalDescription}" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource MutedBrush}" />
+                    <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
+                        <TextBlock Text="{Binding ModalDescription}" TextWrapping="Wrap" LineHeight="21" Foreground="{StaticResource MutedBrush}" />
+                    </ScrollViewer>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancelar"

@@ -64,21 +64,56 @@ public sealed class HardwareSensorService : IDisposable
         }
     });
 
-    public void Refresh()
+    public static Computer CreateConfiguredComputer() => new()
     {
-        if (!_isOpen) return;
+        IsCpuEnabled = true,
+        IsGpuEnabled = true,
+        IsMemoryEnabled = true,
+        IsMotherboardEnabled = true,
+        IsStorageEnabled = false,
+        IsNetworkEnabled = false,
+        IsControllerEnabled = false
+    };
 
+    public static HardwareTelemetrySnapshot CollectSnapshot(Computer computer)
+    {
         double? cpuLoad = null;
         double? cpuTemp = null;
         double? cpuClock = null;
         string? cpuName = null;
-
         var rawGpuAdapters = new List<GpuAdapterSnapshot>();
 
-        foreach (var hw in _computer.Hardware)
+        foreach (var hw in computer.Hardware)
         {
             UpdateHardwareRecursive(hw, ref cpuName, ref cpuLoad, ref cpuTemp, ref cpuClock, rawGpuAdapters);
         }
+
+        return new HardwareTelemetrySnapshot(cpuName, cpuLoad, cpuTemp, cpuClock, rawGpuAdapters);
+    }
+
+    public void Refresh()
+    {
+        HardwareTelemetrySnapshot? snapshot = null;
+        bool fromTelemetryService = false;
+
+        if (!ElevationHelperService.IsCurrentProcessElevated())
+        {
+            string? pipeResponse = TelemetryPipeProtocol.SendRequest("SENSORS", connectTimeoutMs: 180);
+            snapshot = TelemetryPipeProtocol.DeserializeHardwareSnapshot(pipeResponse);
+            fromTelemetryService = snapshot != null;
+        }
+
+        if (snapshot == null)
+        {
+            if (!_isOpen) return;
+            snapshot = CollectSnapshot(_computer);
+        }
+
+        double? cpuLoad = snapshot.CpuLoadPercent;
+        double? cpuTemp = snapshot.CpuTemperatureCelsius;
+        double? cpuClock = snapshot.CpuClockMhz;
+        string? cpuName = snapshot.CpuName;
+        var rawGpuAdapters = snapshot.GpuAdapters ?? new List<GpuAdapterSnapshot>();
 
         // Seleciona GPU principal sem misturar sensores de adaptadores diferentes
         var primaryGpu = SelectPrimaryGpuAdapter(rawGpuAdapters);
@@ -149,7 +184,11 @@ public sealed class HardwareSensorService : IDisposable
         bool missingProtectedCpuSensors = !cpuTemp.HasValue && !cpuClock.HasValue;
         NeedsPawnIODriver = missingProtectedCpuSensors && !pawnInstalled;
 
-        if (pawnInstalled)
+        if (pawnInstalled && missingProtectedCpuSensors && !fromTelemetryService && !ElevationHelperService.IsCurrentProcessElevated())
+        {
+            PawnIOStatusSummary = "Driver PawnIO instalado — ative o serviço de telemetria para ler temperatura e clock da CPU sem privilégios de administrador.";
+        }
+        else if (pawnInstalled)
         {
             PawnIOStatusSummary = "Driver PawnIO instalado e disponível para leitura de sensores protegidos.";
         }

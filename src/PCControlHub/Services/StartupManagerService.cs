@@ -39,6 +39,40 @@ public sealed class StartupManagerService
         return items.OrderBy(i => i.Source).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
     });
 
+    public static string BuildEntryKey(StartupEntryItem item) =>
+        $"{(int)item.Source}|{item.RegistryHive}|{item.Name}";
+
+    public static bool RequiresElevation(StartupEntryItem item)
+    {
+        if (item.Source == StartupEntrySource.RegistryRun)
+            return string.Equals(item.RegistryHive, "HKLM", StringComparison.OrdinalIgnoreCase);
+
+        if (item.Source == StartupEntrySource.StartupFolder)
+        {
+            if (item.Location.Contains("Todos", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            string commonStartup = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
+            if (!string.IsNullOrWhiteSpace(commonStartup)
+                && item.Command.StartsWith(commonStartup, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public async Task<CommandExecutionResult> ToggleStartupEntryByKeyAsync(string encodedKey)
+    {
+        var entries = await GetStartupEntriesAsync();
+        var match = entries.FirstOrDefault(e => string.Equals(BuildEntryKey(e), encodedKey, StringComparison.OrdinalIgnoreCase));
+        if (match == null)
+            return new CommandExecutionResult(-1, false, "Entrada de inicialização não encontrada para alteração.");
+
+        return ToggleStartupEntry(match);
+    }
+
     public CommandExecutionResult ToggleStartupEntry(StartupEntryItem item)
     {
         if (!item.CanToggle)

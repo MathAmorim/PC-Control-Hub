@@ -5,6 +5,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using LibreHardwareMonitor.Hardware;
 using PCControlHub.Models;
 
 namespace PCControlHub.Services;
@@ -138,10 +139,13 @@ public sealed class TelemetryWindowsService : ServiceBase
 {
     private const double IdleShutdownSeconds = 10.0;
     private readonly object _etwLock = new();
+    private readonly object _sensorLock = new();
     private FrameMonitorService? _frameMonitor;
+    private Computer? _sensorComputer;
     private TelemetryPipeServer? _pipeServer;
     private System.Threading.Timer? _idleTimer;
     private long _lastQueryTimestamp;
+    private long _lastSensorTimestamp;
 
     public TelemetryWindowsService()
     {
@@ -160,6 +164,7 @@ public sealed class TelemetryWindowsService : ServiceBase
     protected override void OnStart(string[] args)
     {
         _lastQueryTimestamp = 0;
+        _lastSensorTimestamp = 0;
         _pipeServer = new TelemetryPipeServer(TelemetryPipeProtocol.PipeName, HandlePipeCommand, applyServiceAcl: true);
         _pipeServer.Start();
         _idleTimer = new System.Threading.Timer(OnIdleCheck, null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
@@ -174,6 +179,7 @@ public sealed class TelemetryWindowsService : ServiceBase
         _pipeServer = null;
 
         StopEtwIfRunning();
+        StopSensorsIfRunning();
     }
 
     private string HandlePipeCommand(TelemetryPipeCommand command, int processId)
@@ -209,6 +215,29 @@ public sealed class TelemetryWindowsService : ServiceBase
                 }
                 return TelemetryPipeProtocol.SerializeSnapshot(snapshot);
 
+            case TelemetryPipeCommand.Sensors:
+                HardwareTelemetrySnapshot? hwSnapshot = null;
+                lock (_sensorLock)
+                {
+                    _lastSensorTimestamp = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        if (_sensorComputer == null)
+                        {
+                            _sensorComputer = HardwareSensorService.CreateConfiguredComputer();
+                            _sensorComputer.Open();
+                        }
+
+                        hwSnapshot = HardwareSensorService.CollectSnapshot(_sensorComputer);
+                    }
+                    catch
+                    {
+                        try { _sensorComputer?.Close(); } catch { }
+                        _sensorComputer = null;
+                    }
+                }
+                return TelemetryPipeProtocol.SerializeHardwareSnapshot(hwSnapshot);
+
             default:
                 return "ERR";
         }
@@ -218,14 +247,23 @@ public sealed class TelemetryWindowsService : ServiceBase
     {
         lock (_etwLock)
         {
-            if (_frameMonitor == null || _lastQueryTimestamp == 0)
-                return;
-
-            if (Stopwatch.GetElapsedTime(_lastQueryTimestamp).TotalSeconds >= IdleShutdownSeconds)
+            if (_frameMonitor != null && _lastQueryTimestamp != 0
+                && Stopwatch.GetElapsedTime(_lastQueryTimestamp).TotalSeconds >= IdleShutdownSeconds)
             {
                 try { _frameMonitor.Dispose(); } catch { }
                 _frameMonitor = null;
                 _lastQueryTimestamp = 0;
+            }
+        }
+
+        lock (_sensorLock)
+        {
+            if (_sensorComputer != null && _lastSensorTimestamp != 0
+                && Stopwatch.GetElapsedTime(_lastSensorTimestamp).TotalSeconds >= IdleShutdownSeconds)
+            {
+                try { _sensorComputer.Close(); } catch { }
+                _sensorComputer = null;
+                _lastSensorTimestamp = 0;
             }
         }
     }
@@ -236,6 +274,15 @@ public sealed class TelemetryWindowsService : ServiceBase
         {
             try { _frameMonitor?.Dispose(); } catch { }
             _frameMonitor = null;
+        }
+    }
+
+    private void StopSensorsIfRunning()
+    {
+        lock (_sensorLock)
+        {
+            try { _sensorComputer?.Close(); } catch { }
+            _sensorComputer = null;
         }
     }
 }

@@ -134,7 +134,7 @@ public partial class MainWindow : Window
 
     private void UpdateLiveOverlayPreview(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings)
     {
-        OverlayWindow.ApplyBackgroundBoxStyle(OverlayPreviewBox, settings.BackgroundOpacity);
+        OverlayWindow.ApplyBackgroundBoxStyle(OverlayPreviewBox, settings.BackgroundOpacity, settings.OverallOpacity);
         OverlayPreviewHost.Content = OverlayWindow.BuildVisualContent(sections, settings);
     }
 

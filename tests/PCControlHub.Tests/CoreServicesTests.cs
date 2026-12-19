@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("2.1.0-beta1", AppInfo.Version);
+        Assert.Equal("2.1.0-beta2", AppInfo.Version);
     }
 
     [Fact]
@@ -1144,6 +1144,14 @@ public sealed class CoreServicesTests
         Assert.Equal(1, zeroPadding.Bottom);
         Assert.Equal(zeroPadding, partialPadding);
         Assert.Equal(zeroPadding, fullPadding);
+
+        Assert.Equal(1.0, OverlayWindow.ClampOverallOpacity(0.0));
+        Assert.Equal(0.2, OverlayWindow.ClampOverallOpacity(0.05));
+        Assert.Equal(0.65, OverlayWindow.ClampOverallOpacity(0.65));
+        Assert.Equal(1.0, OverlayWindow.ClampOverallOpacity(1.5));
+
+        var settings = new OverlaySettings { OverallOpacity = 0.75 };
+        Assert.Equal(0.75, settings.Clone().OverallOpacity);
     }
 
     [Fact]
@@ -1234,5 +1242,79 @@ public sealed class CoreServicesTests
         Assert.Equal("OK", TelemetryPipeProtocol.SendRequest("RESET", pipeName, 1000));
         Assert.True(resetCalled);
         Assert.Equal("ERR", TelemetryPipeProtocol.SendRequest("INVALID_CMD", pipeName, 1000));
+    }
+
+    [Fact]
+    public void TelemetryPipeProtocol_ParsesSensorsCommandAndRoundTripsHardwareSnapshot()
+    {
+        Assert.True(TelemetryPipeProtocol.TryParseRequest("SENSORS", out var cmd, out _));
+        Assert.Equal(TelemetryPipeCommand.Sensors, cmd);
+
+        var gpu = new GpuAdapterSnapshot("RTX 4070", "NVIDIA", true, true, 42.5, 58.0, 2400, 4096, 12288, 33.3);
+        var snapshot = new HardwareTelemetrySnapshot("AMD Ryzen 7 7800X3D", 23.4, 61.5, 4850.0, new List<GpuAdapterSnapshot> { gpu });
+
+        string json = TelemetryPipeProtocol.SerializeHardwareSnapshot(snapshot);
+        var restored = TelemetryPipeProtocol.DeserializeHardwareSnapshot(json);
+
+        Assert.NotNull(restored);
+        Assert.Equal("AMD Ryzen 7 7800X3D", restored!.CpuName);
+        Assert.Equal(61.5, restored.CpuTemperatureCelsius);
+        Assert.Equal(4850.0, restored.CpuClockMhz);
+        Assert.Single(restored.GpuAdapters);
+        Assert.Equal("RTX 4070", restored.GpuAdapters[0].Name);
+
+        Assert.Equal("NONE", TelemetryPipeProtocol.SerializeHardwareSnapshot(null));
+        Assert.Null(TelemetryPipeProtocol.DeserializeHardwareSnapshot("NONE"));
+    }
+
+    [Fact]
+    public void TelemetryPipeServer_ServesHardwareSensorsSnapshotOverNamedPipe()
+    {
+        string pipeName = "PCControlHub.Telemetry.SensorsTest." + Guid.NewGuid().ToString("N");
+        var sample = new HardwareTelemetrySnapshot("Intel Core i7", 35.0, 54.0, 4600.0, new List<GpuAdapterSnapshot>());
+
+        using var server = new TelemetryPipeServer(pipeName, (cmd, _) =>
+            cmd == TelemetryPipeCommand.Sensors
+                ? TelemetryPipeProtocol.SerializeHardwareSnapshot(sample)
+                : "ERR",
+            applyServiceAcl: false);
+
+        server.Start();
+        Thread.Sleep(80);
+
+        string? resp = TelemetryPipeProtocol.SendRequest("SENSORS", pipeName, 1000);
+        var parsed = TelemetryPipeProtocol.DeserializeHardwareSnapshot(resp);
+        Assert.NotNull(parsed);
+        Assert.Equal(54.0, parsed!.CpuTemperatureCelsius);
+        Assert.Equal(4600.0, parsed.CpuClockMhz);
+    }
+
+    [Fact]
+    public void PrivilegeClassification_AccuratelySeparatesHklmAndUserOperations()
+    {
+        // Debloat: HKLM precisa de UAC, HKCU (mouse) não precisa
+        Assert.True(DebloatAndTweakService.RequiresElevation("disable-copilot"));
+        Assert.True(DebloatAndTweakService.RequiresElevation("enable-hags"));
+        Assert.False(DebloatAndTweakService.RequiresElevation("disable-mouse-accel"));
+
+        // Startup: HKLM e Pasta Comum precisam de UAC; HKCU não precisa
+        Assert.True(StartupManagerService.RequiresElevation(new StartupEntryItem { Source = StartupEntrySource.RegistryRun, RegistryHive = "HKLM", Name = "AppA" }));
+        Assert.False(StartupManagerService.RequiresElevation(new StartupEntryItem { Source = StartupEntrySource.RegistryRun, RegistryHive = "HKCU", Name = "AppB" }));
+        Assert.True(StartupManagerService.RequiresElevation(new StartupEntryItem { Source = StartupEntrySource.StartupFolder, Location = "Pasta Inicializar (Todos)", Name = "AppC" }));
+        Assert.False(StartupManagerService.RequiresElevation(new StartupEntryItem { Source = StartupEntrySource.StartupFolder, Location = "Pasta Inicializar (Usuário)", Name = "AppD" }));
+
+        // Reversão: PowerPlan e HKCU não precisam de UAC; HKLM precisa
+        Assert.False(MaintenanceService.RequiresElevationToRevert(new AuditLogEntry { RevertType = AuditRevertType.PowerPlan, PreviousValue = "guid|Balanced" }));
+        Assert.False(MaintenanceService.RequiresElevationToRevert(new AuditLogEntry { RevertType = AuditRevertType.RegistryValue, PreviousValue = "HKCU|Control Panel\\Mouse|MouseSpeed|1|String" }));
+        Assert.True(MaintenanceService.RequiresElevationToRevert(new AuditLogEntry { RevertType = AuditRevertType.RegistryValue, PreviousValue = "HKLM|SOFTWARE\\Policies\\...|Value|0|DWord" }));
+        Assert.True(MaintenanceService.RequiresElevationToRevert(new AuditLogEntry { RevertType = AuditRevertType.StartupEntry, PreviousValue = "HKLM|AppA|cmd" }));
+
+        // Allowlist de elevação sob demanda
+        Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.ApplyTweak, "disable-copilot", out _));
+        Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.ApplyTweak, "unknown-tweak", out _));
+        Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.ToggleStartupEntry, "0|HKLM|MyApp", out _));
+        Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.ToggleStartupEntry, "0|HKLM|bad;cmd", out _));
+        Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.RevertAuditEntry, Guid.NewGuid().ToString("N"), out _));
+        Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.RevertAuditEntry, "bad id!", out _));
     }
 }

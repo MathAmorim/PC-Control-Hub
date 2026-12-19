@@ -136,7 +136,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _newGameName = string.Empty;
     [ObservableProperty] private string _newGameExecutable = string.Empty;
     [ObservableProperty] private int _newGamePriorityIndex = 2;
-    [ObservableProperty] private bool _newGamePurgeStandby = true;
     [ObservableProperty] private bool _newGameAutoEnableOverlay = true;
     [ObservableProperty] private bool _newGameUseCurrentOverlayPreset;
 
@@ -253,6 +252,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _overlayMarginY = 18;
     [ObservableProperty] private double _overlayFontSize = 12.5;
     [ObservableProperty] private double _overlayBackgroundOpacity = 0.78;
+    [ObservableProperty] private double _overlayOverallOpacity = 1.0;
     [ObservableProperty] private int _overlayRefreshIntervalMs = 1000;
     [ObservableProperty] private string _overlayHotkeyName = "Alt+O";
 
@@ -381,6 +381,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OverlayMarginY = ov.MarginY;
             OverlayFontSize = ov.FontSize;
             OverlayBackgroundOpacity = ov.BackgroundOpacity;
+            OverlayOverallOpacity = OverlayWindow.ClampOverallOpacity(ov.OverallOpacity);
             OverlayRefreshIntervalMs = ov.RefreshIntervalMs;
             OverlayHotkeyName = string.IsNullOrWhiteSpace(ov.HotkeyName) ? "Alt+O" : ov.HotkeyName;
 
@@ -458,6 +459,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         MarginY = OverlayMarginY,
         FontSize = OverlayFontSize,
         BackgroundOpacity = OverlayBackgroundOpacity,
+        OverallOpacity = OverlayWindow.ClampOverallOpacity(OverlayOverallOpacity),
         RefreshIntervalMs = Math.Clamp(OverlayRefreshIntervalMs, 250, 3000),
         HotkeyName = OverlayHotkeyName,
         SectionOrder = OverlaySectionOrder.ToList(),
@@ -706,6 +708,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnOverlayMarginYChanged(double value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayFontSizeChanged(double value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayBackgroundOpacityChanged(double value) => SaveOverlaySettingsAndRefresh();
+    partial void OnOverlayOverallOpacityChanged(double value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayRefreshIntervalMsChanged(int value) => SaveOverlaySettingsAndRefresh();
     partial void OnOverlayHotkeyNameChanged(string value)
     {
@@ -1691,7 +1694,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ExecutableName = NewGameExecutable.Trim(),
             Priority = priority,
             AffinityMask = mask,
-            PurgeStandbyOnLaunch = NewGamePurgeStandby,
+            PurgeStandbyOnLaunch = false,
             AutoEnableOverlay = NewGameAutoEnableOverlay,
             UseCustomOverlay = NewGameUseCurrentOverlayPreset,
             CustomOverlaySettings = NewGameUseCurrentOverlayPreset ? BuildOverlaySettingsFromProperties().Clone() : null,
@@ -1769,12 +1772,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             tweak.Title,
             $"{tweak.Description} O valor anterior do Registro será salvo para reversão em 1 clique.",
             tweak.Risk,
-            () =>
+            async () =>
             {
-                var res = _debloatService.ApplyTweak(tweak.Id);
-                ShowNotice(res.Summary);
+                CommandExecutionResult res;
+                if (!ElevationHelperService.IsCurrentProcessElevated() && DebloatAndTweakService.RequiresElevation(tweak.Id))
+                {
+                    res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.ApplyTweak, tweak.Id);
+                    if (res.Success) ReloadAuditLogs();
+                }
+                else
+                {
+                    res = _debloatService.ApplyTweak(tweak.Id);
+                }
+
+                ShowNotice(res.Summary, isError: !res.Success);
                 ReloadTweaks();
-                return Task.CompletedTask;
             });
     }
 
@@ -1790,8 +1802,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RiskLevel.Low,
             async () =>
             {
-                var res = _startupManagerService.ToggleStartupEntry(item);
-                ShowNotice(res.Summary);
+                CommandExecutionResult res;
+                bool needsElev = !ElevationHelperService.IsCurrentProcessElevated() && StartupManagerService.RequiresElevation(item);
+                if (needsElev)
+                {
+                    res = await ElevationHelperService.InvokeElevatedActionAsync(
+                        PrivilegedActionKind.ToggleStartupEntry,
+                        StartupManagerService.BuildEntryKey(item));
+                    if (res.Success) ReloadAuditLogs();
+                }
+                else
+                {
+                    res = _startupManagerService.ToggleStartupEntry(item);
+                    if (!res.Success && !ElevationHelperService.IsCurrentProcessElevated() && item.Source == StartupEntrySource.ScheduledTask)
+                    {
+                        res = await ElevationHelperService.InvokeElevatedActionAsync(
+                            PrivilegedActionKind.ToggleStartupEntry,
+                            StartupManagerService.BuildEntryKey(item));
+                        if (res.Success) ReloadAuditLogs();
+                    }
+                }
+
+                ShowNotice(res.Summary, isError: !res.Success);
                 await RefreshPhase2DataAsync();
             });
     }
@@ -2009,12 +2041,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RiskLevel.Low,
             async () =>
             {
-                CommandExecutionResult res;
-                if (ElevationHelperService.IsCurrentProcessElevated())
-                {
-                    res = await _maintenanceService.SetPowerPlanAsync(plan);
-                }
-                else
+                var res = await _maintenanceService.SetPowerPlanAsync(plan);
+                if (!res.Success && !ElevationHelperService.IsCurrentProcessElevated())
                 {
                     res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.SetPowerPlan, plan.Guid.ToString());
                     if (res.Success) ReloadAuditLogs();
@@ -2033,8 +2061,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         BusyMessage = $"Revertendo '{entry.Action}'...";
         try
         {
-            var res = await _maintenanceService.RevertActionAsync(entry);
-            ShowNotice(res.Summary);
+            CommandExecutionResult res;
+            if (!ElevationHelperService.IsCurrentProcessElevated() && MaintenanceService.RequiresElevationToRevert(entry))
+            {
+                res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.RevertAuditEntry, entry.Id);
+                if (res.Success) ReloadAuditLogs();
+            }
+            else
+            {
+                res = await _maintenanceService.RevertActionAsync(entry);
+            }
+
+            ShowNotice(res.Summary, isError: !res.Success);
             ReloadTweaks();
             await RefreshSystemSnapshotAsync();
             await RefreshPhase2DataAsync();
@@ -2250,7 +2288,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var (freedBytes, deleted) = await _cleanupService.CleanTempFilesAsync();
-            var dnsRes = await _maintenanceService.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { });
+            var dnsRes = ElevationHelperService.IsCurrentProcessElevated()
+                ? await _maintenanceService.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { })
+                : await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.FlushDns);
+            if (dnsRes.Success && !ElevationHelperService.IsCurrentProcessElevated())
+                ReloadAuditLogs();
             var pendingUpdates = await _packageCatalogService.CheckSystemUpdatesForCheckupAsync();
 
             double freedMb = freedBytes / 1024d / 1024d;

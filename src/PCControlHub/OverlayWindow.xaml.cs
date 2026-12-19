@@ -44,12 +44,16 @@ public partial class OverlayWindow : Window
     public static Thickness ComputeBackgroundPadding(double backgroundOpacity)
         => new(1);
 
-    public static void ApplyBackgroundBoxStyle(Border border, double backgroundOpacity)
+    public static double ClampOverallOpacity(double overallOpacity)
+        => Math.Clamp(overallOpacity <= 0 ? 1.0 : overallOpacity, 0.2, 1.0);
+
+    public static void ApplyBackgroundBoxStyle(Border border, double backgroundOpacity, double overallOpacity = 1.0)
     {
         byte alpha = (byte)Math.Clamp(Math.Round(backgroundOpacity * 255.0), 0, 255);
         border.Padding = ComputeBackgroundPadding(backgroundOpacity);
         border.BorderThickness = new Thickness(1);
         border.CornerRadius = new CornerRadius(3);
+        border.Opacity = ClampOverallOpacity(overallOpacity);
         border.Background = alpha == 0
             ? Brushes.Transparent
             : new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
@@ -60,7 +64,7 @@ public partial class OverlayWindow : Window
 
     public void Render(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings, GameWindowBounds? targetBounds = null)
     {
-        ApplyBackgroundBoxStyle(RootBorder, settings.BackgroundOpacity);
+        ApplyBackgroundBoxStyle(RootBorder, settings.BackgroundOpacity, settings.OverallOpacity);
 
         OverlayHost.Content = BuildVisualContent(sections, settings);
         UpdateLayout();

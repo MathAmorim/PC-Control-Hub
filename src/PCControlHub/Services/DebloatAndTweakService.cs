@@ -119,6 +119,15 @@ public sealed class DebloatAndTweakService
         _logger = logger;
     }
 
+    public static bool IsValidTweakId(string? tweakId) =>
+        !string.IsNullOrWhiteSpace(tweakId) && Tweaks.Any(t => string.Equals(t.Id, tweakId, StringComparison.Ordinal));
+
+    public static bool RequiresElevation(string? tweakId)
+    {
+        var spec = Tweaks.FirstOrDefault(t => string.Equals(t.Id, tweakId, StringComparison.Ordinal));
+        return spec?.Hive == RegistryHive.LocalMachine;
+    }
+
     public IReadOnlyList<SystemTweakItem> GetTweaks()
     {
         return Tweaks.Select(t => new SystemTweakItem

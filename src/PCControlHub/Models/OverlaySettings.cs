@@ -30,6 +30,7 @@ public sealed class OverlaySettings
     public double MarginY { get; set; } = 8;
     public double FontSize { get; set; } = 12.5;
     public double BackgroundOpacity { get; set; } = 0.78; // 0.0 a 1.0
+    public double OverallOpacity { get; set; } = 1.0; // 0.2 a 1.0
     public int RefreshIntervalMs { get; set; } = 1000;
     public string HotkeyName { get; set; } = "Alt+O";
 
@@ -81,6 +82,7 @@ public sealed class OverlaySettings
         MarginY = MarginY,
         FontSize = FontSize,
         BackgroundOpacity = BackgroundOpacity,
+        OverallOpacity = OverallOpacity,
         RefreshIntervalMs = RefreshIntervalMs,
         HotkeyName = HotkeyName,
         SectionOrder = new List<OverlaySectionId>(SectionOrder),

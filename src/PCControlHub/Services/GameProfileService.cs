@@ -137,9 +137,6 @@ public sealed class GameProfileService
                         await _maintenanceService.SetPowerPlanAsync(targetPlan, recordAudit: false);
                 }
 
-                if (profile.PurgeStandbyOnLaunch)
-                    await _memoryService.PurgeStandbyListAsync();
-
                 _logger.RecordAction("Perfis de Jogos", $"Perfil '{profile.Name}' aplicado ({targetExe})", newValue: profile.PriorityDisplay);
                 lastEvent = $"Perfil '{profile.Name}' aplicado em {targetExe}.";
             }

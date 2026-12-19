@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using PCControlHub.Models;
 
 namespace PCControlHub.Services;
 
@@ -10,8 +11,16 @@ public enum TelemetryPipeCommand
     Unknown = 0,
     Ping,
     Query,
-    Reset
+    Reset,
+    Sensors
 }
+
+public sealed record HardwareTelemetrySnapshot(
+    string? CpuName,
+    double? CpuLoadPercent,
+    double? CpuTemperatureCelsius,
+    double? CpuClockMhz,
+    List<GpuAdapterSnapshot> GpuAdapters);
 
 /// <summary>
 /// Protocolo local somente leitura (Named Pipe) entre o serviço de telemetria e a interface em modo usuário padrão.
@@ -50,6 +59,12 @@ public static class TelemetryPipeProtocol
             return true;
         }
 
+        if (string.Equals(trimmed, "SENSORS", StringComparison.Ordinal))
+        {
+            command = TelemetryPipeCommand.Sensors;
+            return true;
+        }
+
         if (trimmed.StartsWith("QUERY ", StringComparison.Ordinal))
         {
             string pidText = trimmed[6..].Trim();
@@ -83,6 +98,32 @@ public static class TelemetryPipeProtocol
         try
         {
             return JsonSerializer.Deserialize<FrameMetricsSnapshot>(trimmed, JsonOptions);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string SerializeHardwareSnapshot(HardwareTelemetrySnapshot? snapshot)
+    {
+        if (snapshot == null)
+            return "NONE";
+        return JsonSerializer.Serialize(snapshot, JsonOptions);
+    }
+
+    public static HardwareTelemetrySnapshot? DeserializeHardwareSnapshot(string? response)
+    {
+        if (string.IsNullOrWhiteSpace(response))
+            return null;
+
+        string trimmed = response.Trim();
+        if (string.Equals(trimmed, "NONE", StringComparison.Ordinal) || string.Equals(trimmed, "ERR", StringComparison.Ordinal))
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<HardwareTelemetrySnapshot>(trimmed, JsonOptions);
         }
         catch
         {

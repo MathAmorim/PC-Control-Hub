@@ -86,6 +86,20 @@ public sealed partial class MaintenanceService
         return new CommandExecutionResult(0, true, $"Plano de energia \"{targetPlan.Name}\" ativado.");
     }
 
+    public static bool RequiresElevationToRevert(AuditLogEntry entry)
+    {
+        if (entry == null || string.IsNullOrWhiteSpace(entry.PreviousValue))
+            return false;
+
+        return entry.RevertType switch
+        {
+            AuditRevertType.PowerPlan => false,
+            AuditRevertType.RegistryValue => entry.PreviousValue.StartsWith("HKLM|", StringComparison.OrdinalIgnoreCase),
+            AuditRevertType.StartupEntry => entry.PreviousValue.StartsWith("HKLM|", StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
+    }
+
     public async Task<CommandExecutionResult> RevertActionAsync(AuditLogEntry entry)
     {
         if (!entry.IsReversible || entry.IsReverted || string.IsNullOrWhiteSpace(entry.PreviousValue))

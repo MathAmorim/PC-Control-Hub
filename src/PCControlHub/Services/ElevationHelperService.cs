@@ -17,7 +17,10 @@ public enum PrivilegedActionKind
     CreateRestorePoint,
     ConfigureWeeklyReview,
     ConfigureAutoStart,
-    InstallTelemetryService
+    InstallTelemetryService,
+    ApplyTweak,
+    ToggleStartupEntry,
+    RevertAuditEntry
 }
 
 /// <summary>
@@ -73,6 +76,32 @@ public static class ElevationHelperService
             case PrivilegedActionKind.ConfigureAutoStart:
                 if (argument is "cleanup-legacy" or "disable") return true;
                 error = "Modo de limpeza de inicialização legada inválido.";
+                return false;
+
+            case PrivilegedActionKind.ApplyTweak:
+                if (DebloatAndTweakService.IsValidTweakId(argument)) return true;
+                error = "Identificador de ajuste inválido.";
+                return false;
+
+            case PrivilegedActionKind.ToggleStartupEntry:
+                if (!string.IsNullOrWhiteSpace(argument)
+                    && argument.Length <= 256
+                    && argument.Count(c => c == '|') == 2
+                    && argument.IndexOfAny(new[] { '"', '`', '$', ';', '&' }) < 0)
+                {
+                    return true;
+                }
+                error = "Chave de entrada de inicialização inválida.";
+                return false;
+
+            case PrivilegedActionKind.RevertAuditEntry:
+                if (!string.IsNullOrWhiteSpace(argument)
+                    && argument.Length <= 64
+                    && argument.All(c => char.IsLetterOrDigit(c) || c == '-'))
+                {
+                    return true;
+                }
+                error = "Identificador de entrada de auditoria inválido.";
                 return false;
 
             case PrivilegedActionKind.ConfigureWeeklyReview:
@@ -178,7 +207,7 @@ public static class ElevationHelperService
         {
             var store = new AppDataStore(string.IsNullOrWhiteSpace(dataDir) ? null : dataDir);
             var logger = new AuditLoggerService(store, string.IsNullOrWhiteSpace(dataDir) ? null : dataDir);
-            result = await ExecuteAllowlistedAsync(kind, actionArg, logger);
+            result = await ExecuteAllowlistedAsync(kind, actionArg, logger, string.IsNullOrWhiteSpace(dataDir) ? null : dataDir);
         }
 
         if (!string.IsNullOrWhiteSpace(resultFile))
@@ -197,7 +226,8 @@ public static class ElevationHelperService
     private static async Task<CommandExecutionResult> ExecuteAllowlistedAsync(
         PrivilegedActionKind kind,
         string? arg,
-        AuditLoggerService logger)
+        AuditLoggerService logger,
+        string? dataDir)
     {
         switch (kind)
         {
@@ -229,6 +259,18 @@ public static class ElevationHelperService
                 if (svcRes.Success)
                     logger.RecordAction("Telemetria", "Serviço de telemetria instalado e iniciado");
                 return svcRes;
+
+            case PrivilegedActionKind.ApplyTweak:
+                return new DebloatAndTweakService(logger).ApplyTweak(arg!);
+
+            case PrivilegedActionKind.ToggleStartupEntry:
+                return await new StartupManagerService(logger, dataDir).ToggleStartupEntryByKeyAsync(arg!);
+
+            case PrivilegedActionKind.RevertAuditEntry:
+                var targetEntry = logger.GetEntries().FirstOrDefault(e => string.Equals(e.Id, arg, StringComparison.Ordinal));
+                if (targetEntry == null)
+                    return new CommandExecutionResult(-1, false, "Registro de auditoria não encontrado para reversão.");
+                return await new MaintenanceService(logger).RevertActionAsync(targetEntry);
 
             case PrivilegedActionKind.ConfigureWeeklyReview:
                 var sched = new ScheduledMaintenanceService(logger);

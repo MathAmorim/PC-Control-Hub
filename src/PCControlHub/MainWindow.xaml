@@ -649,7 +649,6 @@
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Salvar perfil" Command="{Binding AddGameProfileCommand}" />
                                         <WrapPanel VerticalAlignment="Center">
-                                            <CheckBox Content="Limpar standby RAM ao iniciar" IsChecked="{Binding NewGamePurgeStandby}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,16,4" />
                                             <CheckBox Content="Ligar Monitor de Desempenho automaticamente" IsChecked="{Binding NewGameAutoEnableOverlay}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,16,4" />
                                             <CheckBox Content="Salvar preset atual do Monitor de Desempenho neste jogo" IsChecked="{Binding NewGameUseCurrentOverlayPreset}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,16,4" />
                                         </WrapPanel>
@@ -1265,8 +1264,21 @@
                                     <TextBlock Text="{Binding OverlayFontSize, StringFormat={}Tamanho da fonte: {0:F1} px}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,4" />
                                     <Slider Minimum="10" Maximum="22" TickFrequency="0.5" SmallChange="0.5" LargeChange="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayFontSize}" Margin="0,0,0,10" />
 
-                                    <TextBlock Text="{Binding OverlayBackgroundOpacity, StringFormat={}Opacidade do fundo: {0:P0}}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" SmallChange="0.05" LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayBackgroundOpacity}" Margin="0,0,0,10" />
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="{Binding OverlayBackgroundOpacity, StringFormat={}Opacidade do fundo: {0:P0}}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                                            <Slider Minimum="0" Maximum="1" TickFrequency="0.05" SmallChange="0.05" LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayBackgroundOpacity}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="{Binding OverlayOverallOpacity, StringFormat={}Opacidade geral: {0:P0}}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+                                            <Slider Minimum="0.2" Maximum="1" TickFrequency="0.05" SmallChange="0.05" LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayOverallOpacity}" />
+                                        </StackPanel>
+                                    </Grid>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>

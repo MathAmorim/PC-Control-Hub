@@ -69,8 +69,8 @@ public static class ElevationHelperService
                 return true;
 
             case PrivilegedActionKind.ConfigureAutoStart:
-                if (argument is "enable" or "enable-minimized" or "disable") return true;
-                error = "Modo de inicialização automática inválido.";
+                if (argument is "cleanup-legacy" or "disable") return true;
+                error = "Modo de limpeza de inicialização legada inválido.";
                 return false;
 
             case PrivilegedActionKind.ConfigureWeeklyReview:
@@ -220,13 +220,7 @@ public static class ElevationHelperService
                 return await new RestorePointService(logger).CreateRestorePointAsync(arg!, force: true);
 
             case PrivilegedActionKind.ConfigureAutoStart:
-                var autoStart = new AutoStartService(logger);
-                return arg switch
-                {
-                    "disable" => await autoStart.SetAutoStartEnabledAsync(false, false),
-                    "enable-minimized" => await autoStart.SetAutoStartEnabledAsync(true, true),
-                    _ => await autoStart.SetAutoStartEnabledAsync(true, false)
-                };
+                return await new AutoStartService(logger).RemoveLegacySystemAutoStartAsync();
 
             case PrivilegedActionKind.ConfigureWeeklyReview:
                 var sched = new ScheduledMaintenanceService(logger);

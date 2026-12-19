@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.0.1-beta2]
+
+### Inicialização com o Windows sem Elevação
+- A opção **Iniciar com o Windows** (com ou sem **Iniciar minimizado**) agora cria, atualiza e remove um atalho na pasta **Inicializar** do usuário (`shell:startup`), funcionando sem solicitar UAC e sem gravar no Registro do Windows (`#19`).
+- Compatibilidade preservada para limpar automaticamente entradas legadas em `HKLM` de instalações anteriores ao desativar a inicialização, sem alterar itens de terceiros.
+
+### Qualidade
+- **52/52 testes unitários** aprovados em `Release`.
+
 ## [v2.0.1-beta1]
 
 ### Bandeja do Sistema e Inicialização com o Windows

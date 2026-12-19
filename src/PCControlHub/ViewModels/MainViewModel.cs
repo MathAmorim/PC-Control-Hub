@@ -654,16 +654,24 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task ApplyAutoStartPreferencesAsync(bool targetEnabled, bool targetMinimized)
     {
-        CommandExecutionResult res;
-        if (ElevationHelperService.IsCurrentProcessElevated())
+        // Usa a pasta Inicializar do usuário (shell:startup) sem exigir UAC nem alterar o Registro (#19)
+        var res = await _autoStartService.SetAutoStartEnabledAsync(targetEnabled, targetMinimized);
+
+        // Compatibilidade com instalações anteriores: se estiver desativando e ainda existir entrada legada em HKLM, remove-a
+        if (res.Success && !targetEnabled && _autoStartService.HasLegacyHklmEntry())
         {
-            res = await _autoStartService.SetAutoStartEnabledAsync(targetEnabled, targetMinimized);
-        }
-        else
-        {
-            string mode = AutoStartService.ResolveElevationArgument(targetEnabled, targetMinimized);
-            res = await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.ConfigureAutoStart, mode);
-            if (res.Success) ReloadAuditLogs();
+            var legacyRes = ElevationHelperService.IsCurrentProcessElevated()
+                ? await _autoStartService.RemoveLegacySystemAutoStartAsync()
+                : await ElevationHelperService.InvokeElevatedActionAsync(PrivilegedActionKind.ConfigureAutoStart, "cleanup-legacy");
+
+            if (!legacyRes.Success)
+            {
+                res = legacyRes;
+            }
+            else if (!ElevationHelperService.IsCurrentProcessElevated())
+            {
+                ReloadAuditLogs();
+            }
         }
 
         if (res.Success)
@@ -679,7 +687,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         else
         {
-            // Restaura o estado real do registro do Windows para não divergir da interface
+            // Restaura o estado real para não divergir da interface nem da bandeja
             var actual = await _autoStartService.GetAutoStartStateAsync();
             _loadingSettings = true;
             StartWithWindows = actual.IsEnabled;

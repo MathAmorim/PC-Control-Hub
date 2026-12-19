@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("2.0.1-beta1", AppInfo.Version);
+        Assert.Equal("2.0.1-beta2", AppInfo.Version);
     }
 
     [Fact]
@@ -1029,5 +1029,55 @@ public sealed class CoreServicesTests
         Assert.Equal("disable", AutoStartService.ResolveElevationArgument(false, true));
         Assert.Equal("enable", AutoStartService.ResolveElevationArgument(true, false));
         Assert.Equal("enable-minimized", AutoStartService.ResolveElevationArgument(true, true));
+        Assert.Equal(string.Empty, AutoStartService.BuildShortcutArguments(false));
+        Assert.Equal("--minimized", AutoStartService.BuildShortcutArguments(true));
+    }
+
+    [Fact]
+    public async Task AutoStartService_CreatesUpdatesAndRemovesUserStartupShortcutWithoutRegistry()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-startup-lnk-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempDir);
+            var logger = new AuditLoggerService(tempDir);
+            var service = new AutoStartService(logger, startupFolderOverride: tempDir);
+            string fakeExe = Path.Combine(tempDir, "PCControlHub.exe");
+
+            // 1. Estado inicial: desativado
+            var initial = await service.GetAutoStartStateAsync();
+            Assert.False(initial.IsEnabled);
+            Assert.False(File.Exists(service.ShortcutPath));
+
+            // 2. Ativar sem minimizado
+            var enableRes = await service.SetAutoStartEnabledAsync(true, startMinimized: false, executablePathOverride: fakeExe);
+            Assert.True(enableRes.Success, enableRes.Summary);
+            Assert.True(File.Exists(service.ShortcutPath));
+
+            var enabledState = await service.GetAutoStartStateAsync();
+            Assert.True(enabledState.IsEnabled);
+            Assert.False(enabledState.StartMinimized);
+
+            // 3. Atualizar para iniciar minimizado (--minimized)
+            var minRes = await service.SetAutoStartEnabledAsync(true, startMinimized: true, executablePathOverride: fakeExe);
+            Assert.True(minRes.Success, minRes.Summary);
+
+            var minState = await service.GetAutoStartStateAsync();
+            Assert.True(minState.IsEnabled);
+            Assert.True(minState.StartMinimized);
+
+            // 4. Desativar remove o atalho .lnk
+            var disableRes = await service.SetAutoStartEnabledAsync(false, startMinimized: true, executablePathOverride: fakeExe);
+            Assert.True(disableRes.Success, disableRes.Summary);
+            Assert.False(File.Exists(service.ShortcutPath));
+
+            var finalState = await service.GetAutoStartStateAsync();
+            Assert.False(finalState.IsEnabled);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
     }
 }

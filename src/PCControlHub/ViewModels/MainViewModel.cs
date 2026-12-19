@@ -40,6 +40,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _noticeTimer;
     private CancellationTokenSource? _pingCts;
     private CancellationTokenSource? _speedCts;
+    private CancellationTokenSource? _wingetCts;
+    private CancellationTokenSource? _updateDownloadCts;
+    private UpdateCheckResult? _pendingAutoUpdateResult;
 
     private Func<Task>? _pendingModalAction;
     private bool _pawnIODismissed;
@@ -60,6 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public HardwareSensorCard RamCard => _sensorService.RamCard;
 
     public ObservableCollection<SystemSpecItem> SystemSpecs { get; } = new();
+    public ObservableCollection<GpuAdapterSnapshot> GpuAdapters { get; } = new();
     public ObservableCollection<HealthRecommendation> Recommendations { get; } = new();
     public ObservableCollection<PowerPlanInfo> PowerPlans { get; } = new();
     public ObservableCollection<AuditLogEntry> AuditLogs { get; } = new();
@@ -136,6 +140,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _packageSearchQuery = string.Empty;
     [ObservableProperty] private string _wingetProgressText = string.Empty;
     [ObservableProperty] private bool _isWingetSearchActive;
+    [ObservableProperty] private bool _isWingetOperationRunning;
     [ObservableProperty] private string _installedAppsStatusText = "Nenhum aplicativo instalado por aqui ainda.";
     [ObservableProperty] private bool _hasAvailableAppUpdates;
     [ObservableProperty] private int _selectedInstalledAppsFilter;
@@ -150,10 +155,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ? $"Instalados ({_allInstalledApps.Count})"
         : "Instalados";
 
-    // Alerta do Check-up Semanal no Painel
+    // Alerta do Check-up Semanal e Atualização do App no Painel
     [ObservableProperty] private bool _hasWeeklyUpdatesBanner;
     [ObservableProperty] private string _weeklyUpdatesBannerTitle = string.Empty;
     [ObservableProperty] private string _weeklyUpdatesBannerDetail = string.Empty;
+    [ObservableProperty] private bool _hasAppUpdateBanner;
+    [ObservableProperty] private string _appUpdateBannerTitle = string.Empty;
+    [ObservableProperty] private string _appUpdateBannerDetail = string.Empty;
+
+    // Hardware Monitor (#3)
+    [ObservableProperty] private string _pawnIOStatusSummary = "Verificando sensores...";
+    [ObservableProperty] private bool _hasGpuAdapters;
 
     // Testes Integrados
     [ObservableProperty]
@@ -185,6 +197,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     // Configurações do Sistema & Bandeja
     [ObservableProperty] private bool _includeBetaUpdates;
+    [ObservableProperty] private bool _autoCheckUpdatesOnStartup = true;
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private bool _minimizeToTrayOnClose;
     [ObservableProperty] private bool _startMinimizedToTray;
@@ -192,8 +205,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(WeeklyReviewStatusText))]
     private bool _isWeeklyReviewEnabled;
 
+    public IReadOnlyList<WeeklyScheduleOption> WeeklyScheduleDays => ScheduledMaintenanceService.DaysOfWeek;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WeeklyReviewStatusText))]
+    private string _weeklyScheduleDayCode = "SUN";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WeeklyReviewStatusText))]
+    private string _weeklyScheduleTime = "10:00";
+
+    [ObservableProperty] private bool _weeklyScheduleOnlyWhenLoggedOn = true;
+    [ObservableProperty] private string _weeklyLastRunSummary = "Nenhuma revisão semanal registrada ainda.";
+    [ObservableProperty] private bool _weeklyLastRunFailed;
+
     public string WeeklyReviewStatusText => IsWeeklyReviewEnabled
-        ? "Revisão semanal: Ativa (Domingos às 10:00)"
+        ? $"Revisão semanal: Ativa ({ScheduledMaintenanceService.GetDayDisplayName(WeeklyScheduleDayCode)} às {WeeklyScheduleTime})"
         : "Revisão semanal: Desativada";
 
     // Overlay (Persistente)
@@ -318,9 +345,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             IncludeBetaUpdates = _settings.IncludeBetaUpdates;
+            AutoCheckUpdatesOnStartup = _settings.AutoCheckUpdatesOnStartup;
             StartWithWindows = _settings.StartWithWindows;
             MinimizeToTrayOnClose = _settings.MinimizeToTrayOnClose;
             StartMinimizedToTray = _settings.StartMinimizedToTray;
+
+            var ws = _settings.WeeklySchedule ?? new WeeklyScheduleConfig();
+            WeeklyScheduleDayCode = ScheduledMaintenanceService.NormalizeDayCode(ws.DayOfWeekCode);
+            WeeklyScheduleTime = ScheduledMaintenanceService.TryNormalizeTimeOfDay(ws.TimeOfDay, out string validTime) ? validTime : "10:00";
+            WeeklyScheduleOnlyWhenLoggedOn = ws.OnlyWhenUserLoggedOn;
 
             var ov = _settings.Overlay ?? new OverlaySettings();
             OverlayLayoutModeIndex = ov.LayoutMode == OverlayLayoutMode.HorizontalStrip ? 0 : 1;
@@ -463,6 +496,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _loadingSettings = true;
         StartWithWindows = actualAutoStart;
         _loadingSettings = false;
+
+        if (AutoCheckUpdatesOnStartup)
+            _ = CheckForUpdatesSilentlyAsync();
     }
 
     partial void OnSelectedPageIndexChanged(int value)
@@ -495,6 +531,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (_loadingSettings) return;
         _settings.IncludeBetaUpdates = value;
+        _settingsService.Save(_settings);
+    }
+
+    partial void OnAutoCheckUpdatesOnStartupChanged(bool value)
+    {
+        if (_loadingSettings) return;
+        _settings.AutoCheckUpdatesOnStartup = value;
         _settingsService.Save(_settings);
     }
 
@@ -589,6 +632,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _sensorService.Refresh();
         MemorySnapshot = _memoryService.GetSnapshot();
+        PawnIOStatusSummary = _sensorService.PawnIOStatusSummary;
+
+        var adapters = _sensorService.GpuAdapters;
+        GpuAdapters.Clear();
+        foreach (var adapter in adapters)
+            GpuAdapters.Add(adapter);
+        HasGpuAdapters = GpuAdapters.Count > 0;
 
         if (!_pawnIODismissed && _sensorService.NeedsPawnIODriver)
             ShowPawnIOBanner = true;
@@ -908,25 +958,46 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task ExecuteWingetSearchAsync(string query)
     {
+        _wingetCts?.Cancel();
+        _wingetCts?.Dispose();
+        _wingetCts = new CancellationTokenSource();
+
         IsBusy = true;
+        IsWingetOperationRunning = true;
         BusyMessage = $"Buscando '{query}' no winget...";
         try
         {
-            var results = await _packageCatalogService.SearchWingetAsync(query);
+            var searchResult = await _packageCatalogService.SearchWingetDetailedAsync(query, _wingetCts.Token);
+            if (searchResult.Status != WingetOperationStatus.Success)
+            {
+                string msg = searchResult.DiagnosticMessage ?? PackageCatalogService.GetDiagnosticMessage(searchResult.Status);
+                WingetProgressText = msg;
+                ShowNotice(msg, isError: searchResult.Status != WingetOperationStatus.Cancelled);
+                return;
+            }
+
             IsWingetSearchActive = true;
             FilteredPackages.Clear();
-            foreach (var item in results)
+            foreach (var item in searchResult.Items)
                 FilteredPackages.Add(item);
 
-            WingetProgressText = results.Count > 0
-                ? $"{results.Count} resultado(s) encontrado(s) no winget para '{query}'."
+            WingetProgressText = searchResult.Items.Count > 0
+                ? $"{searchResult.Items.Count} resultado(s) encontrado(s) no winget para '{query}'."
                 : $"Nenhum pacote encontrado no winget para '{query}'.";
         }
         finally
         {
+            IsWingetOperationRunning = false;
             IsBusy = false;
             BusyMessage = string.Empty;
         }
+    }
+
+    [RelayCommand]
+    private void CancelWingetOperation()
+    {
+        _wingetCts?.Cancel();
+        WingetProgressText = "Cancelando operação no winget...";
     }
 
     [RelayCommand]
@@ -1227,7 +1298,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void LoadWeeklyCheckupBanner()
     {
         var summary = _dataStore.Read(vault => vault.LastWeeklyCheckup);
-        if (summary == null || summary.IsDismissed || summary.PendingUpdatesCount <= 0)
+        if (summary == null)
+        {
+            WeeklyLastRunSummary = "Nenhuma revisão semanal registrada ainda.";
+            WeeklyLastRunFailed = false;
+            HasWeeklyUpdatesBanner = false;
+            return;
+        }
+
+        string dateStr = summary.CheckedAt.LocalDateTime.ToString("dd/MM/yyyy HH:mm");
+        if (!summary.Succeeded)
+        {
+            WeeklyLastRunFailed = true;
+            WeeklyLastRunSummary = $"Última execução ({dateStr}): Falha — {summary.ErrorMessage ?? "erro desconhecido"}";
+            HasWeeklyUpdatesBanner = !summary.IsDismissed;
+            if (HasWeeklyUpdatesBanner)
+            {
+                WeeklyUpdatesBannerTitle = "Revisão semanal: última execução falhou";
+                WeeklyUpdatesBannerDetail = $"Em {dateStr}: {summary.ErrorMessage ?? "erro desconhecido"}. Abra Configurações para repetir.";
+            }
+            return;
+        }
+
+        WeeklyLastRunFailed = false;
+        WeeklyLastRunSummary = summary.PendingUpdatesCount > 0
+            ? $"Última execução ({dateStr}): {summary.DeletedFiles} arquivo(s) · {summary.FreedMegabytes:F1} MB liberados · {summary.PendingUpdatesCount} atualização(ões)."
+            : $"Última execução ({dateStr}): {summary.DeletedFiles} arquivo(s) · {summary.FreedMegabytes:F1} MB liberados · Apps atualizados.";
+
+        if (summary.IsDismissed || summary.PendingUpdatesCount <= 0)
         {
             HasWeeklyUpdatesBanner = false;
             return;
@@ -1240,7 +1338,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             preview += $" e mais {summary.PendingUpdatesCount - summary.PendingUpdateNames.Count}";
 
         WeeklyUpdatesBannerTitle = $"Revisão semanal: {summary.PendingUpdatesCount} aplicativo(s) com atualização disponível";
-        WeeklyUpdatesBannerDetail = $"Verificado em {summary.CheckedAt.LocalDateTime:dd/MM/yyyy HH:mm} · {preview}.";
+        WeeklyUpdatesBannerDetail = $"Verificado em {dateStr} · {preview}.";
         HasWeeklyUpdatesBanner = true;
     }
 
@@ -1539,20 +1637,38 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string names = string.Join(", ", selected.Select(s => s.Name));
+        string detailLines = string.Join("\n", selected.Select(s => $"• {s.Name} ({s.DetailMeta})"));
         OpenConfirmationModal(
             $"Instalar {selected.Count} aplicativo(s) via winget",
-            $"Pacotes selecionados: {names}. A instalação será silenciosa com aceitação automática dos termos.",
+            $"Confira identificador, versão e origem antes de confirmar:\n{detailLines}\n\nA instalação será silenciosa com aceitação automática dos termos.",
             RiskLevel.Low,
             async () =>
             {
-                var (ok, fail) = await _packageCatalogService.InstallSelectedAsync(
-                    selected,
-                    msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => WingetProgressText = msg));
+                _wingetCts?.Cancel();
+                _wingetCts?.Dispose();
+                _wingetCts = new CancellationTokenSource();
+                IsWingetOperationRunning = true;
+                try
+                {
+                    var batch = await _packageCatalogService.InstallSelectedAsync(
+                        selected,
+                        msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => WingetProgressText = msg),
+                        _wingetCts.Token);
 
-                WingetProgressText = string.Empty;
-                ReloadInstalledAppHistory();
-                ShowNotice($"Instalação concluída: {ok} instalado(s), {fail} falha(s).");
+                    WingetProgressText = string.Empty;
+                    ReloadInstalledAppHistory();
+
+                    string summary = batch.WasCancelled
+                        ? $"Instalação cancelada: {batch.Succeeded} concluído(s), {batch.Failed} falha(s)."
+                        : $"Instalação concluída: {batch.Succeeded} instalado(s), {batch.Failed} falha(s).";
+                    if (batch.FailedDetails.Count > 0)
+                        summary += " Falhas: " + string.Join("; ", batch.FailedDetails.Take(2));
+                    ShowNotice(summary, isError: batch.Failed > 0);
+                }
+                finally
+                {
+                    IsWingetOperationRunning = false;
+                }
             });
     }
 
@@ -1716,6 +1832,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ShowPawnIOBanner = false;
     }
 
+    private async Task CheckForUpdatesSilentlyAsync()
+    {
+        try
+        {
+            var res = await _updateService.CheckForUpdatesAsync(IncludeBetaUpdates);
+            if (!res.UpdateAvailable || string.IsNullOrWhiteSpace(res.LatestVersion))
+                return;
+
+            _pendingAutoUpdateResult = res;
+            string channel = res.IsPrerelease ? "Beta" : "Estável";
+            AppUpdateBannerTitle = $"Nova versão disponível: v{res.LatestVersion} ({channel})";
+            AppUpdateBannerDetail = $"Você está usando v{res.CurrentVersion}. Clique em 'Ver atualização' para revisar as notas e decidir quando instalar.";
+            HasAppUpdateBanner = true;
+        }
+        catch
+        {
+            // Verificação automática em segundo plano nunca interrompe o uso
+        }
+    }
+
+    [RelayCommand]
+    private void OpenAutoUpdatePrompt()
+    {
+        if (_pendingAutoUpdateResult == null) return;
+        PromptAndInstallUpdate(_pendingAutoUpdateResult);
+    }
+
+    [RelayCommand]
+    private void DismissAppUpdateBanner()
+    {
+        HasAppUpdateBanner = false;
+    }
+
+    [RelayCommand]
+    private void CancelUpdateDownload()
+    {
+        _updateDownloadCts?.Cancel();
+    }
+
     [RelayCommand]
     private async Task CheckUpdatesAsync()
     {
@@ -1724,43 +1879,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var res = await _updateService.CheckForUpdatesAsync(IncludeBetaUpdates);
-            ShowNotice(res.Message);
+            ShowNotice(res.Message, isError: !string.IsNullOrWhiteSpace(res.ErrorCode));
 
             if (res.UpdateAvailable)
             {
-                if (!string.IsNullOrWhiteSpace(res.InstallerDownloadUrl))
-                {
-                    OpenConfirmationModal(
-                        $"Atualização disponível: v{res.LatestVersion}",
-                        $"Você está usando a versão v{res.CurrentVersion}. Deseja baixar e instalar a versão v{res.LatestVersion} automaticamente agora?",
-                        RiskLevel.Low,
-                        async () =>
-                        {
-                            var installRes = await _updateService.DownloadAndInstallUpdateAsync(
-                                res.InstallerDownloadUrl,
-                                res.ChecksumDownloadUrl,
-                                res.InstallerFileName,
-                                msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => BusyMessage = msg),
-                                _auditLogger);
-                            ShowNotice(installRes.Summary, isError: !installRes.Success);
-                            if (installRes.Success)
-                                System.Windows.Application.Current?.Dispatcher.Invoke(() => System.Windows.Application.Current.Shutdown());
-                        },
-                        confirmText: "Baixar e instalar");
-                }
-                else if (!string.IsNullOrWhiteSpace(res.ReleaseUrl))
-                {
-                    OpenConfirmationModal(
-                        $"Atualização disponível: v{res.LatestVersion}",
-                        $"Você está usando a versão v{res.CurrentVersion}. Deseja abrir a página do release v{res.LatestVersion} no GitHub para baixar?",
-                        RiskLevel.Low,
-                        () =>
-                        {
-                            Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true });
-                            return Task.CompletedTask;
-                        },
-                        confirmText: "Abrir GitHub");
-                }
+                _pendingAutoUpdateResult = res;
+                PromptAndInstallUpdate(res);
             }
         }
         finally
@@ -1770,14 +1894,167 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void PromptAndInstallUpdate(UpdateCheckResult res)
+    {
+        string channel = res.IsPrerelease ? "Beta" : "Estável";
+        string notesPreview = string.IsNullOrWhiteSpace(res.ReleaseNotes)
+            ? "Sem notas adicionais na release."
+            : (res.ReleaseNotes.Length > 450 ? res.ReleaseNotes[..450].TrimEnd() + "..." : res.ReleaseNotes.Trim());
+
+        if (!string.IsNullOrWhiteSpace(res.InstallerDownloadUrl))
+        {
+            string origin = !string.IsNullOrWhiteSpace(res.InstallerFileName)
+                ? $"{res.InstallerFileName} (github.com/{AppInfo.GitHubOwner}/{AppInfo.GitHubRepo})"
+                : $"github.com/{AppInfo.GitHubOwner}/{AppInfo.GitHubRepo}";
+
+            string modalBody =
+                $"Versão atual: v{res.CurrentVersion} → Destino: v{res.LatestVersion} ({channel})\n" +
+                $"Origem: {origin}\n\n" +
+                $"Notas da release:\n{notesPreview}";
+
+            OpenConfirmationModal(
+                $"Atualização disponível: v{res.LatestVersion}",
+                modalBody,
+                RiskLevel.Low,
+                async () =>
+                {
+                    _updateDownloadCts?.Cancel();
+                    _updateDownloadCts?.Dispose();
+                    _updateDownloadCts = new CancellationTokenSource();
+
+                    var installRes = await _updateService.DownloadAndInstallUpdateAsync(
+                        res.InstallerDownloadUrl,
+                        res.ChecksumDownloadUrl,
+                        res.InstallerFileName,
+                        msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => BusyMessage = msg),
+                        _auditLogger,
+                        _updateDownloadCts.Token);
+                    ShowNotice(installRes.Summary, isError: !installRes.Success);
+                    if (installRes.Success)
+                    {
+                        HasAppUpdateBanner = false;
+                        System.Windows.Application.Current?.Dispatcher.Invoke(() => System.Windows.Application.Current.Shutdown());
+                    }
+                },
+                confirmText: "Baixar e instalar");
+        }
+        else if (!string.IsNullOrWhiteSpace(res.ReleaseUrl))
+        {
+            OpenConfirmationModal(
+                $"Atualização disponível: v{res.LatestVersion}",
+                $"Versão atual: v{res.CurrentVersion} → Destino: v{res.LatestVersion} ({channel})\n\n{notesPreview}\n\nDeseja abrir a página da release no GitHub?",
+                RiskLevel.Low,
+                () =>
+                {
+                    Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true });
+                    return Task.CompletedTask;
+                },
+                confirmText: "Abrir GitHub");
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveWeeklyScheduleAsync()
+    {
+        if (!ScheduledMaintenanceService.TryNormalizeTimeOfDay(WeeklyScheduleTime, out string validTime))
+        {
+            ShowNotice("Horário inválido. Use o formato HH:mm (ex.: 10:00).", isError: true);
+            return;
+        }
+
+        WeeklyScheduleTime = validTime;
+        var cfg = new WeeklyScheduleConfig
+        {
+            DayOfWeekCode = ScheduledMaintenanceService.NormalizeDayCode(WeeklyScheduleDayCode),
+            TimeOfDay = validTime,
+            OnlyWhenUserLoggedOn = WeeklyScheduleOnlyWhenLoggedOn
+        };
+
+        _settings.WeeklySchedule = cfg;
+        _settingsService.Save(_settings);
+
+        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(true, cfg);
+        if (res.Success)
+            IsWeeklyReviewEnabled = true;
+        ShowNotice(res.Summary, isError: !res.Success);
+    }
+
     [RelayCommand]
     private async Task ToggleWeeklyReviewAsync()
     {
         bool target = !IsWeeklyReviewEnabled;
-        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(target);
+        var cfg = new WeeklyScheduleConfig
+        {
+            DayOfWeekCode = ScheduledMaintenanceService.NormalizeDayCode(WeeklyScheduleDayCode),
+            TimeOfDay = WeeklyScheduleTime,
+            OnlyWhenUserLoggedOn = WeeklyScheduleOnlyWhenLoggedOn
+        };
+
+        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(target, cfg);
         if (res.Success)
+        {
             IsWeeklyReviewEnabled = target;
-        ShowNotice(res.Summary);
+            _settings.WeeklySchedule = cfg;
+            _settingsService.Save(_settings);
+        }
+        ShowNotice(res.Summary, isError: !res.Success);
+    }
+
+    [RelayCommand]
+    private async Task RunWeeklyReviewNowAsync()
+    {
+        IsBusy = true;
+        BusyMessage = "Executando revisão semanal (limpeza, DNS e atualizações de apps)...";
+        try
+        {
+            var (freedBytes, deleted) = await _cleanupService.CleanTempFilesAsync();
+            var dnsRes = await _maintenanceService.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { });
+            var pendingUpdates = await _packageCatalogService.CheckSystemUpdatesForCheckupAsync();
+
+            double freedMb = freedBytes / 1024d / 1024d;
+            var summary = new WeeklyCheckupSummary
+            {
+                CheckedAt = DateTimeOffset.Now,
+                Succeeded = dnsRes.Success,
+                ErrorMessage = dnsRes.Success ? null : dnsRes.Summary,
+                FreedMegabytes = freedMb,
+                DeletedFiles = deleted,
+                PendingUpdatesCount = pendingUpdates.Count,
+                PendingUpdateNames = pendingUpdates.Take(5).Select(u => string.IsNullOrWhiteSpace(u.Name) ? u.Id : u.Name).ToList(),
+                IsDismissed = false
+            };
+
+            _dataStore.Update(vault => vault.LastWeeklyCheckup = summary);
+            LoadWeeklyCheckupBanner();
+
+            if (!summary.Succeeded)
+            {
+                ShowNotice($"Revisão semanal concluída com erro: {summary.ErrorMessage}", isError: true);
+            }
+            else
+            {
+                ShowNotice(pendingUpdates.Count > 0
+                    ? $"Revisão concluída: {freedMb:F1} MB liberados · {pendingUpdates.Count} app(s) com atualização."
+                    : $"Revisão concluída: {freedMb:F1} MB liberados · Aplicativos atualizados.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _dataStore.Update(vault => vault.LastWeeklyCheckup = new WeeklyCheckupSummary
+            {
+                CheckedAt = DateTimeOffset.Now,
+                Succeeded = false,
+                ErrorMessage = ex.Message,
+                IsDismissed = false
+            });
+            LoadWeeklyCheckupBanner();
+            ShowNotice($"Falha na revisão semanal: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            IsBusy = false;
+            BusyMessage = string.Empty;
+        }
     }
 
     [RelayCommand]

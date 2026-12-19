@@ -10,6 +10,8 @@ namespace PCControlHub.Services;
 public sealed class WeeklyCheckupSummary
 {
     public DateTimeOffset CheckedAt { get; set; } = DateTimeOffset.Now;
+    public bool Succeeded { get; set; } = true;
+    public string? ErrorMessage { get; set; }
     public double FreedMegabytes { get; set; }
     public int DeletedFiles { get; set; }
     public int PendingUpdatesCount { get; set; }

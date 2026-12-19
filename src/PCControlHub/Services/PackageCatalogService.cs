@@ -13,14 +13,41 @@ public enum AppInstallOrigin
     External
 }
 
+public enum WingetOperationStatus
+{
+    Success,
+    WingetNotFound,
+    SourceError,
+    Timeout,
+    Cancelled,
+    Failed
+}
+
+public sealed record WingetSearchResult(
+    WingetOperationStatus Status,
+    IReadOnlyList<CatalogPackageItem> Items,
+    string? DiagnosticMessage = null);
+
+public sealed record WingetBatchResult(
+    int Succeeded,
+    int Failed,
+    bool WasCancelled,
+    IReadOnlyList<string> SucceededNames,
+    IReadOnlyList<string> FailedDetails);
+
 public sealed partial class CatalogPackageItem : ObservableObject
 {
     public string Id { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
     public string Category { get; init; } = string.Empty;
     public string Scope { get; init; } = "machine";
+    public string Version { get; init; } = string.Empty;
+    public string Source { get; init; } = "winget";
 
     public string Monogram => string.IsNullOrWhiteSpace(Name) ? "?" : Name[..1].ToUpperInvariant();
+    public string DetailMeta => string.IsNullOrWhiteSpace(Version)
+        ? $"{Id} · {Source}"
+        : $"{Id} · v{Version} · {Source}";
 
     [ObservableProperty] private bool _isSelected;
     [ObservableProperty] private bool _isInstalled;
@@ -601,39 +628,55 @@ public sealed class PackageCatalogService
         return FilterIgnoredUpgrades(allUpgrades, GetIgnoredUpdateAppIds());
     }
 
-    public async Task<(int Installed, int Failed)> InstallSelectedAsync(
+    public async Task<WingetBatchResult> InstallSelectedAsync(
         IEnumerable<CatalogPackageItem> packages,
-        Action<string> onProgress)
+        Action<string> onProgress,
+        CancellationToken cancellationToken = default)
     {
         var queue = packages.Where(p => p.IsSelected).ToList();
-        int ok = 0;
-        int fail = 0;
+        var succeeded = new List<string>();
+        var failed = new List<string>();
+        bool cancelled = false;
 
         foreach (var pkg in queue)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                cancelled = true;
+                pkg.StatusText = "Cancelado";
+                break;
+            }
+
             pkg.StatusText = "Instalando...";
             onProgress($"Instalando {pkg.Name} ({pkg.Id})...");
 
             string args = $"install --id {pkg.Id} --exact --silent --accept-package-agreements --accept-source-agreements";
-            int exitCode = await RunWingetAsync(args);
+            var (status, exitCode, diag) = await RunWingetCommandAsync(args, TimeSpan.FromMinutes(10), cancellationToken);
 
-            if (exitCode == 0)
+            if (status == WingetOperationStatus.Success)
             {
                 pkg.IsInstalled = true;
                 pkg.IsSelected = false;
                 pkg.StatusText = "Instalado";
-                ok++;
-                RecordInstalledPackage(pkg);
+                succeeded.Add(pkg.Name);
+                RecordInstalledPackage(pkg, string.IsNullOrWhiteSpace(pkg.Version) ? null : pkg.Version);
                 _logger.RecordAction("Apps (winget)", $"Instalado {pkg.Name}", newValue: pkg.Id);
+            }
+            else if (status == WingetOperationStatus.Cancelled)
+            {
+                cancelled = true;
+                pkg.StatusText = "Cancelado";
+                break;
             }
             else
             {
-                pkg.StatusText = $"Falha ({exitCode})";
-                fail++;
+                string reason = diag ?? $"Código {exitCode}";
+                pkg.StatusText = status == WingetOperationStatus.Timeout ? "Tempo esgotado" : $"Falha ({exitCode})";
+                failed.Add($"{pkg.Name}: {reason}");
             }
         }
 
-        return (ok, fail);
+        return new WingetBatchResult(succeeded.Count, failed.Count, cancelled, succeeded, failed);
     }
 
     public async Task<bool> ReinstallPackageAsync(InstalledAppHistoryItem item, Action<string> onProgress)
@@ -833,17 +876,34 @@ public sealed class PackageCatalogService
         return (ok, fail);
     }
 
-    public async Task<IReadOnlyList<CatalogPackageItem>> SearchWingetAsync(string query)
+    public async Task<WingetSearchResult> SearchWingetDetailedAsync(string query, CancellationToken cancellationToken = default)
     {
         string sanitized = new string(query.Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '.' || c == '_').ToArray()).Trim();
         if (string.IsNullOrWhiteSpace(sanitized))
-            return Array.Empty<CatalogPackageItem>();
+            return new WingetSearchResult(WingetOperationStatus.Success, Array.Empty<CatalogPackageItem>());
 
-        var installedTask = QueryInstalledWingetIdsAsync();
-        var searchTask = RunWingetCaptureAsync($"search \"{sanitized}\" --accept-source-agreements");
+        var timeout = TimeSpan.FromSeconds(45);
+        var installedTask = RunWingetCaptureDetailedAsync("list --accept-source-agreements", timeout, cancellationToken);
+        var searchTask = RunWingetCaptureDetailedAsync($"search \"{sanitized}\" --accept-source-agreements", timeout, cancellationToken);
         await Task.WhenAll(installedTask, searchTask);
 
-        return ParseWingetSearchResults(await searchTask, await installedTask);
+        var searchRes = await searchTask;
+        if (searchRes.Status != WingetOperationStatus.Success)
+            return new WingetSearchResult(searchRes.Status, Array.Empty<CatalogPackageItem>(), searchRes.DiagnosticMessage);
+
+        var installedRes = await installedTask;
+        var installedIds = installedRes.Status == WingetOperationStatus.Success
+            ? ParseWingetInstalledIds(installedRes.Output)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var items = ParseWingetSearchResults(searchRes.Output, installedIds);
+        return new WingetSearchResult(WingetOperationStatus.Success, items);
+    }
+
+    public async Task<IReadOnlyList<CatalogPackageItem>> SearchWingetAsync(string query, CancellationToken cancellationToken = default)
+    {
+        var res = await SearchWingetDetailedAsync(query, cancellationToken);
+        return res.Items;
     }
 
     public static IReadOnlyList<CatalogPackageItem> ParseWingetSearchResults(string output, HashSet<string> installedIds)
@@ -851,22 +911,44 @@ public sealed class PackageCatalogService
         var results = new List<CatalogPackageItem>();
         if (string.IsNullOrWhiteSpace(output)) return results;
 
-        bool passedSeparator = false;
-        foreach (string rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        var lines = NormalizeWingetLines(output);
+        int sepIndex = FindSeparatorIndex(lines);
+        if (sepIndex < 0) return results;
+
+        int[]? colStarts = sepIndex > 0 ? ExtractColumnStarts(lines[sepIndex - 1]) : null;
+
+        for (int i = sepIndex + 1; i < lines.Count; i++)
         {
-            string line = rawLine.Trim();
-            if (line.StartsWith("---", StringComparison.Ordinal))
+            string line = lines[i];
+            if (string.IsNullOrWhiteSpace(line) || line.Length < 5) continue;
+
+            string name = string.Empty;
+            string id = string.Empty;
+            string version = string.Empty;
+            string source = "winget";
+
+            if (colStarts != null && colStarts.Length >= 3)
             {
-                passedSeparator = true;
-                continue;
+                name = SliceColumn(line, colStarts, 0);
+                id = SliceColumn(line, colStarts, 1);
+                version = SliceColumn(line, colStarts, 2);
+                if (colStarts.Length >= 4)
+                {
+                    string src = SliceColumn(line, colStarts, 3);
+                    if (!string.IsNullOrWhiteSpace(src) && !src.Contains(':'))
+                        source = src;
+                }
             }
-            if (!passedSeparator || line.Length < 5) continue;
+            else
+            {
+                var cols = Regex.Split(line.Trim(), @"\s{2,}");
+                if (cols.Length < 2) continue;
+                name = cols[0].Trim();
+                id = cols[1].Trim();
+                if (cols.Length >= 3) version = cols[2].Trim();
+                if (cols.Length >= 4 && !cols[3].Contains(':')) source = cols[3].Trim();
+            }
 
-            var cols = Regex.Split(line, @"\s{2,}");
-            if (cols.Length < 2) continue;
-
-            string name = cols[0].Trim();
-            string id = cols[1].Trim();
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(id) || !id.Contains('.'))
                 continue;
 
@@ -875,7 +957,9 @@ public sealed class PackageCatalogService
             {
                 Name = name,
                 Id = id,
-                Category = "winget",
+                Category = source,
+                Source = source,
+                Version = version,
                 Scope = "machine",
                 IsInstalled = installed,
                 StatusText = installed ? "Instalado" : "Disponível"
@@ -886,6 +970,29 @@ public sealed class PackageCatalogService
 
         return results;
     }
+
+    public static WingetOperationStatus ClassifyWingetFailure(int exitCode, string? outputOrError)
+    {
+        string text = outputOrError ?? string.Empty;
+        if (exitCode == unchecked((int)0x8A15000F)
+            || exitCode == unchecked((int)0x8A15000E)
+            || text.Contains("0x8a15000f", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("failed when searching source", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("falha ao pesquisar a origem", StringComparison.OrdinalIgnoreCase))
+        {
+            return WingetOperationStatus.SourceError;
+        }
+        return WingetOperationStatus.Failed;
+    }
+
+    public static string GetDiagnosticMessage(WingetOperationStatus status, int exitCode = -1) => status switch
+    {
+        WingetOperationStatus.WingetNotFound => "O winget (Instalador de Aplicativo do Windows) não foi encontrado neste sistema.",
+        WingetOperationStatus.SourceError => "Falha ao acessar a fonte de pacotes do winget. Verifique sua conexão ou tente atualizar as fontes.",
+        WingetOperationStatus.Timeout => "A operação no winget excedeu o tempo limite. Tente novamente em instantes.",
+        WingetOperationStatus.Cancelled => "Operação no winget cancelada pelo usuário.",
+        _ => $"O winget retornou erro (código {exitCode})."
+    };
 
     private static List<string> NormalizeWingetLines(string output)
     {
@@ -931,8 +1038,15 @@ public sealed class PackageCatalogService
         return line[start..end].Trim();
     }
 
-    private static async Task<string> RunWingetCaptureAsync(string arguments)
+    private static async Task<(WingetOperationStatus Status, string Output, string? DiagnosticMessage)> RunWingetCaptureDetailedAsync(
+        string arguments,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
+        Process? proc = null;
+        using var timeoutCts = new CancellationTokenSource(timeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
         try
         {
             var psi = new ProcessStartInfo
@@ -943,29 +1057,62 @@ public sealed class PackageCatalogService
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
 
-            using var proc = Process.Start(psi);
-            if (proc == null) return string.Empty;
-            string output = await proc.StandardOutput.ReadToEndAsync();
-            await proc.WaitForExitAsync();
-            return output;
+            proc = Process.Start(psi);
+            if (proc == null)
+                return (WingetOperationStatus.WingetNotFound, string.Empty, GetDiagnosticMessage(WingetOperationStatus.WingetNotFound));
+
+            var outTask = proc.StandardOutput.ReadToEndAsync(linkedCts.Token);
+            var errTask = proc.StandardError.ReadToEndAsync(linkedCts.Token);
+            await proc.WaitForExitAsync(linkedCts.Token);
+
+            string output = await outTask;
+            string error = await errTask;
+
+            // winget search/list pode retornar código != 0 apenas quando nenhum pacote é encontrado (0x8A150014)
+            if (proc.ExitCode != 0 && proc.ExitCode != unchecked((int)0x8A150014))
+            {
+                var status = ClassifyWingetFailure(proc.ExitCode, output + "\n" + error);
+                if (status == WingetOperationStatus.SourceError)
+                    return (status, output, GetDiagnosticMessage(status, proc.ExitCode));
+            }
+
+            return (WingetOperationStatus.Success, output, null);
         }
-        catch
+        catch (System.ComponentModel.Win32Exception)
         {
-            return string.Empty;
+            return (WingetOperationStatus.WingetNotFound, string.Empty, GetDiagnosticMessage(WingetOperationStatus.WingetNotFound));
+        }
+        catch (OperationCanceledException)
+        {
+            TryKillProcess(proc);
+            var status = cancellationToken.IsCancellationRequested
+                ? WingetOperationStatus.Cancelled
+                : WingetOperationStatus.Timeout;
+            return (status, string.Empty, GetDiagnosticMessage(status));
+        }
+        catch (Exception ex)
+        {
+            return (WingetOperationStatus.Failed, string.Empty, ex.Message);
+        }
+        finally
+        {
+            proc?.Dispose();
         }
     }
 
-    private static async Task<HashSet<string>> QueryInstalledWingetIdsAsync()
+    private static async Task<(WingetOperationStatus Status, int ExitCode, string? DiagnosticMessage)> RunWingetCommandAsync(
+        string arguments,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
-        string output = await RunWingetCaptureAsync("list --accept-source-agreements");
-        return ParseWingetInstalledIds(output);
-    }
+        Process? proc = null;
+        using var timeoutCts = new CancellationTokenSource(timeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
-    private static async Task<int> RunWingetAsync(string arguments)
-    {
         try
         {
             var psi = new ProcessStartInfo
@@ -975,17 +1122,73 @@ public sealed class PackageCatalogService
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                CreateNoWindow = true
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
 
-            using var proc = Process.Start(psi);
-            if (proc == null) return -1;
-            await proc.WaitForExitAsync();
-            return proc.ExitCode;
+            proc = Process.Start(psi);
+            if (proc == null)
+                return (WingetOperationStatus.WingetNotFound, -1, GetDiagnosticMessage(WingetOperationStatus.WingetNotFound));
+
+            var outTask = proc.StandardOutput.ReadToEndAsync(linkedCts.Token);
+            var errTask = proc.StandardError.ReadToEndAsync(linkedCts.Token);
+            await proc.WaitForExitAsync(linkedCts.Token);
+
+            if (proc.ExitCode == 0)
+                return (WingetOperationStatus.Success, 0, null);
+
+            string combined = (await outTask) + "\n" + (await errTask);
+            var status = ClassifyWingetFailure(proc.ExitCode, combined);
+            return (status, proc.ExitCode, GetDiagnosticMessage(status, proc.ExitCode));
         }
-        catch
+        catch (System.ComponentModel.Win32Exception)
         {
-            return -1;
+            return (WingetOperationStatus.WingetNotFound, -1, GetDiagnosticMessage(WingetOperationStatus.WingetNotFound));
         }
+        catch (OperationCanceledException)
+        {
+            TryKillProcess(proc);
+            var status = cancellationToken.IsCancellationRequested
+                ? WingetOperationStatus.Cancelled
+                : WingetOperationStatus.Timeout;
+            return (status, -1, GetDiagnosticMessage(status));
+        }
+        catch (Exception ex)
+        {
+            return (WingetOperationStatus.Failed, -1, ex.Message);
+        }
+        finally
+        {
+            proc?.Dispose();
+        }
+    }
+
+    private static void TryKillProcess(Process? proc)
+    {
+        try
+        {
+            if (proc != null && !proc.HasExited)
+                proc.Kill(entireProcessTree: true);
+        }
+        catch { }
+    }
+
+    private static async Task<string> RunWingetCaptureAsync(string arguments, CancellationToken cancellationToken = default)
+    {
+        var res = await RunWingetCaptureDetailedAsync(arguments, TimeSpan.FromSeconds(45), cancellationToken);
+        return res.Output;
+    }
+
+    private static async Task<HashSet<string>> QueryInstalledWingetIdsAsync(CancellationToken cancellationToken = default)
+    {
+        string output = await RunWingetCaptureAsync("list --accept-source-agreements", cancellationToken);
+        return ParseWingetInstalledIds(output);
+    }
+
+    private static async Task<int> RunWingetAsync(string arguments, CancellationToken cancellationToken = default)
+    {
+        var res = await RunWingetCommandAsync(arguments, TimeSpan.FromMinutes(10), cancellationToken);
+        return res.ExitCode;
     }
 }

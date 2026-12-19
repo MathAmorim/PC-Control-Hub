@@ -15,6 +15,8 @@ public sealed class HardwareSensorService : IDisposable
     public HardwareSensorCard RamCard { get; } = new() { Title = "Memória RAM", Unit = "%" };
 
     public bool NeedsPawnIODriver { get; private set; }
+    public string PawnIOStatusSummary { get; private set; } = "Verificando sensores...";
+    public IReadOnlyList<GpuAdapterSnapshot> GpuAdapters { get; private set; } = Array.Empty<GpuAdapterSnapshot>();
 
     // Métricas estendidas reais para o Overlay
     public double CpuPeakLoad { get; private set; }
@@ -71,20 +73,21 @@ public sealed class HardwareSensorService : IDisposable
         double? cpuClock = null;
         string? cpuName = null;
 
-        double? gpuLoad = null;
-        double? gpuTemp = null;
-        double? gpuClock = null;
-        double? gpuVramUsedMb = null;
-        double? gpuVramTotalMb = null;
-        double? gpuVramLoad = null;
-        string? gpuName = null;
+        var rawGpuAdapters = new List<GpuAdapterSnapshot>();
 
         foreach (var hw in _computer.Hardware)
         {
-            UpdateHardwareRecursive(hw, ref cpuName, ref cpuLoad, ref cpuTemp, ref cpuClock,
-                ref gpuName, ref gpuLoad, ref gpuTemp, ref gpuClock,
-                ref gpuVramUsedMb, ref gpuVramTotalMb, ref gpuVramLoad);
+            UpdateHardwareRecursive(hw, ref cpuName, ref cpuLoad, ref cpuTemp, ref cpuClock, rawGpuAdapters);
         }
+
+        // Seleciona GPU principal sem misturar sensores de adaptadores diferentes
+        var primaryGpu = SelectPrimaryGpuAdapter(rawGpuAdapters);
+        GpuAdapters = rawGpuAdapters
+            .Select(g => g with { IsPrimary = primaryGpu != null && ReferenceEquals(g, primaryGpu) })
+            .OrderByDescending(g => g.IsPrimary)
+            .ThenByDescending(g => g.IsDiscrete)
+            .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
         if (!string.IsNullOrWhiteSpace(cpuName)) CpuCard.ModelName = cpuName;
         CpuCard.PrimaryValue = Math.Round(cpuLoad ?? 0, 1);
@@ -101,21 +104,39 @@ public sealed class HardwareSensorService : IDisposable
                 CpuPeakClockGhz = ghz;
         }
 
-        if (!string.IsNullOrWhiteSpace(gpuName)) GpuCard.ModelName = gpuName;
-        GpuCard.IsAvailable = gpuName != null || gpuLoad.HasValue;
-        GpuCard.PrimaryValue = Math.Round(gpuLoad ?? 0, 1);
-        GpuCard.TemperatureCelsius = gpuTemp;
-        GpuCard.DetailText = gpuClock.HasValue ? $"{gpuClock.Value:F0} MHz" : "—";
-        GpuCard.PushPoint(GpuCard.PrimaryValue);
+        if (primaryGpu != null)
+        {
+            GpuCard.ModelName = primaryGpu.Name;
+            GpuCard.IsAvailable = primaryGpu.HasAnyReading || !string.IsNullOrWhiteSpace(primaryGpu.Name);
+            GpuCard.PrimaryValue = Math.Round(primaryGpu.LoadPercent ?? 0, 1);
+            GpuCard.TemperatureCelsius = primaryGpu.TemperatureCelsius;
+            GpuCard.DetailText = primaryGpu.CoreClockMhz.HasValue
+                ? $"{primaryGpu.CoreClockMhz.Value:F0} MHz"
+                : "Clock indisponível";
+            GpuCard.SecondaryDetailText = $"VRAM: {primaryGpu.FormattedVram}";
+            GpuCard.PushPoint(GpuCard.PrimaryValue);
 
-        GpuVramUsedGb = gpuVramUsedMb.HasValue ? Math.Round(gpuVramUsedMb.Value / 1024.0, 1) : null;
-        GpuVramTotalGb = gpuVramTotalMb.HasValue ? Math.Round(gpuVramTotalMb.Value / 1024.0, 1) : null;
-        if (gpuVramLoad.HasValue)
-            GpuVramPercent = Math.Round(gpuVramLoad.Value, 0);
-        else if (GpuVramUsedGb.HasValue && GpuVramTotalGb.HasValue && GpuVramTotalGb.Value > 0)
-            GpuVramPercent = Math.Round(GpuVramUsedGb.Value / GpuVramTotalGb.Value * 100.0, 0);
+            GpuVramUsedGb = primaryGpu.VramUsedMb.HasValue ? Math.Round(primaryGpu.VramUsedMb.Value / 1024.0, 1) : null;
+            GpuVramTotalGb = primaryGpu.VramTotalMb.HasValue ? Math.Round(primaryGpu.VramTotalMb.Value / 1024.0, 1) : null;
+            if (primaryGpu.VramLoadPercent.HasValue)
+                GpuVramPercent = Math.Round(primaryGpu.VramLoadPercent.Value, 0);
+            else if (GpuVramUsedGb.HasValue && GpuVramTotalGb.HasValue && GpuVramTotalGb.Value > 0)
+                GpuVramPercent = Math.Round(GpuVramUsedGb.Value / GpuVramTotalGb.Value * 100.0, 0);
+            else
+                GpuVramPercent = null;
+        }
         else
+        {
+            GpuCard.ModelName = "GPU não detectada";
+            GpuCard.IsAvailable = false;
+            GpuCard.PrimaryValue = 0;
+            GpuCard.TemperatureCelsius = null;
+            GpuCard.DetailText = "Indisponível";
+            GpuCard.SecondaryDetailText = "VRAM: Indisponível";
+            GpuVramUsedGb = null;
+            GpuVramTotalGb = null;
             GpuVramPercent = null;
+        }
 
         var mem = _memoryService.GetSnapshot();
         RamCard.ModelName = $"{mem.TotalGb:F0} GB Total";
@@ -124,7 +145,57 @@ public sealed class HardwareSensorService : IDisposable
         RamCard.DetailText = $"{mem.UsedGb:F1} / {mem.TotalGb:F0} GB";
         RamCard.PushPoint(RamCard.PrimaryValue);
 
-        NeedsPawnIODriver = !cpuTemp.HasValue && !cpuClock.HasValue && !_dependencyManager.IsPawnIOInstalled();
+        bool pawnInstalled = _dependencyManager.IsPawnIOInstalled();
+        bool missingProtectedCpuSensors = !cpuTemp.HasValue && !cpuClock.HasValue;
+        NeedsPawnIODriver = missingProtectedCpuSensors && !pawnInstalled;
+
+        if (pawnInstalled)
+        {
+            PawnIOStatusSummary = "Driver PawnIO instalado e disponível para leitura de sensores protegidos.";
+        }
+        else if (NeedsPawnIODriver)
+        {
+            PawnIOStatusSummary = "Temperatura e clock da CPU indisponíveis sem o driver PawnIO. A instalação é opcional e habilita essas leituras.";
+        }
+        else
+        {
+            PawnIOStatusSummary = "Leitura de sensores ativa — o driver PawnIO não é necessário neste sistema.";
+        }
+    }
+
+    public static bool IsDiscreteGpu(HardwareType hardwareType, string? name, double? vramTotalMb)
+    {
+        string n = name ?? string.Empty;
+        if (hardwareType == HardwareType.GpuNvidia)
+            return true;
+
+        if (hardwareType == HardwareType.GpuIntel)
+            return n.Contains("Arc", StringComparison.OrdinalIgnoreCase);
+
+        if (hardwareType == HardwareType.GpuAmd)
+        {
+            bool looksIntegrated =
+                n.Contains("Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("Integrated", StringComparison.OrdinalIgnoreCase)
+                || (n.Contains("Vega", StringComparison.OrdinalIgnoreCase) && !n.Contains("RX", StringComparison.OrdinalIgnoreCase) && !n.Contains("Pro", StringComparison.OrdinalIgnoreCase))
+                || (vramTotalMb.HasValue && vramTotalMb.Value > 0 && vramTotalMb.Value <= 1024.0 && !n.Contains("RX", StringComparison.OrdinalIgnoreCase));
+            return !looksIntegrated;
+        }
+
+        return false;
+    }
+
+    public static GpuAdapterSnapshot? SelectPrimaryGpuAdapter(IReadOnlyList<GpuAdapterSnapshot> adapters)
+    {
+        if (adapters == null || adapters.Count == 0)
+            return null;
+
+        return adapters
+            .OrderByDescending(a => a.IsDiscrete)
+            .ThenByDescending(a => a.HasAnyReading)
+            .ThenByDescending(a => a.VramTotalMb ?? 0)
+            .ThenByDescending(a => a.LoadPercent.HasValue ? 1 : 0)
+            .First();
     }
 
     private static void UpdateHardwareRecursive(
@@ -133,43 +204,48 @@ public sealed class HardwareSensorService : IDisposable
         ref double? cpuLoad,
         ref double? cpuTemp,
         ref double? cpuClock,
-        ref string? gpuName,
-        ref double? gpuLoad,
-        ref double? gpuTemp,
-        ref double? gpuClock,
-        ref double? gpuVramUsedMb,
-        ref double? gpuVramTotalMb,
-        ref double? gpuVramLoad)
+        List<GpuAdapterSnapshot> gpuAdapters)
     {
-        hw.Update();
+        try
+        {
+            hw.Update();
+        }
+        catch
+        {
+            // Falha isolada em um hardware/sensor não interrompe a leitura dos demais
+            return;
+        }
 
         if (hw.HardwareType == HardwareType.Cpu)
         {
             cpuName ??= hw.Name;
             foreach (var s in hw.Sensors)
             {
-                if (!s.Value.HasValue) continue;
-                if (s.SensorType == SensorType.Load && s.Name.Contains("Total", StringComparison.OrdinalIgnoreCase))
-                    cpuLoad = s.Value.Value;
-                else if (s.SensorType == SensorType.Temperature && (!cpuTemp.HasValue || s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase)))
-                    cpuTemp = s.Value.Value;
-                else if (s.SensorType == SensorType.Clock && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
-                    cpuClock = Math.Max(cpuClock ?? 0, s.Value.Value);
+                try
+                {
+                    if (!s.Value.HasValue) continue;
+                    if (s.SensorType == SensorType.Load && s.Name.Contains("Total", StringComparison.OrdinalIgnoreCase))
+                        cpuLoad = s.Value.Value;
+                    else if (s.SensorType == SensorType.Temperature && (!cpuTemp.HasValue || s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase)))
+                        cpuTemp = s.Value.Value;
+                    else if (s.SensorType == SensorType.Clock && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
+                        cpuClock = Math.Max(cpuClock ?? 0, s.Value.Value);
+                }
+                catch { }
             }
         }
         else if (hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
         {
-            bool isDiscrete = hw.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd;
-            if (gpuName == null || isDiscrete)
-            {
-                double? thisLoad = null;
-                double? thisTemp = null;
-                double? thisClock = null;
-                double? thisVramUsed = null;
-                double? thisVramTotal = null;
-                double? thisVramLoad = null;
+            double? thisLoad = null;
+            double? thisTemp = null;
+            double? thisClock = null;
+            double? thisVramUsed = null;
+            double? thisVramTotal = null;
+            double? thisVramLoad = null;
 
-                foreach (var s in hw.Sensors)
+            foreach (var s in hw.Sensors)
+            {
+                try
                 {
                     if (!s.Value.HasValue) continue;
                     if (s.SensorType == SensorType.Load && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase))
@@ -185,29 +261,34 @@ public sealed class HardwareSensorService : IDisposable
                     else if (s.SensorType == SensorType.Load && s.Name.Contains("Memory", StringComparison.OrdinalIgnoreCase))
                         thisVramLoad = s.Value.Value;
                 }
-
-                if (isDiscrete || (gpuName == null && (thisLoad.HasValue || thisTemp.HasValue || thisClock.HasValue)))
-                {
-                    gpuName = hw.Name;
-                    gpuLoad = thisLoad ?? gpuLoad;
-                    gpuTemp = thisTemp ?? gpuTemp;
-                    gpuClock = thisClock ?? gpuClock;
-                    gpuVramUsedMb = thisVramUsed ?? gpuVramUsedMb;
-                    gpuVramTotalMb = thisVramTotal ?? gpuVramTotalMb;
-                    gpuVramLoad = thisVramLoad ?? gpuVramLoad;
-                }
-                else if (gpuName == null)
-                {
-                    gpuName = hw.Name;
-                }
+                catch { }
             }
+
+            string vendor = hw.HardwareType switch
+            {
+                HardwareType.GpuNvidia => "NVIDIA",
+                HardwareType.GpuAmd => "AMD",
+                HardwareType.GpuIntel => "Intel",
+                _ => "GPU"
+            };
+
+            bool isDiscrete = IsDiscreteGpu(hw.HardwareType, hw.Name, thisVramTotal);
+            gpuAdapters.Add(new GpuAdapterSnapshot(
+                hw.Name,
+                vendor,
+                isDiscrete,
+                IsPrimary: false,
+                thisLoad,
+                thisTemp,
+                thisClock,
+                thisVramUsed,
+                thisVramTotal,
+                thisVramLoad));
         }
 
         foreach (var sub in hw.SubHardware)
         {
-            UpdateHardwareRecursive(sub, ref cpuName, ref cpuLoad, ref cpuTemp, ref cpuClock,
-                ref gpuName, ref gpuLoad, ref gpuTemp, ref gpuClock,
-                ref gpuVramUsedMb, ref gpuVramTotalMb, ref gpuVramLoad);
+            UpdateHardwareRecursive(sub, ref cpuName, ref cpuLoad, ref cpuTemp, ref cpuClock, gpuAdapters);
         }
     }
 

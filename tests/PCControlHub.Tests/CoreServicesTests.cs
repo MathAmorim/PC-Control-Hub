@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.3.0", AppInfo.Version);
+        Assert.Equal("1.4.0", AppInfo.Version);
     }
 
     [Fact]
@@ -779,5 +779,108 @@ public sealed class CoreServicesTests
             if (Directory.Exists(tempDir))
                 Directory.Delete(tempDir, true);
         }
+    }
+
+    [Fact]
+    public void HardwareSensorService_SelectsDiscreteGpuAndFormatsUnavailableSensorsWithoutZero()
+    {
+        var igpu = new GpuAdapterSnapshot(
+            "Intel UHD Graphics 770", "Intel", IsDiscrete: false, IsPrimary: false,
+            LoadPercent: 12, TemperatureCelsius: 42, CoreClockMhz: 900,
+            VramUsedMb: 256, VramTotalMb: 512, VramLoadPercent: 50);
+
+        var dgpu = new GpuAdapterSnapshot(
+            "NVIDIA GeForce RTX 4070", "NVIDIA", IsDiscrete: true, IsPrimary: false,
+            LoadPercent: 64, TemperatureCelsius: null, CoreClockMhz: 2450,
+            VramUsedMb: 4096, VramTotalMb: 8192, VramLoadPercent: null);
+
+        var selected = HardwareSensorService.SelectPrimaryGpuAdapter(new[] { igpu, dgpu });
+
+        Assert.NotNull(selected);
+        Assert.Equal("NVIDIA GeForce RTX 4070", selected!.Name);
+        Assert.Null(selected.TemperatureCelsius);
+        Assert.Equal("Indisponível", selected.FormattedTemperature);
+        Assert.Contains("GB", selected.FormattedVram);
+        Assert.Contains("50%", selected.FormattedVram);
+
+        Assert.False(HardwareSensorService.IsDiscreteGpu(LibreHardwareMonitor.Hardware.HardwareType.GpuIntel, "Intel UHD Graphics 770", 512));
+        Assert.True(HardwareSensorService.IsDiscreteGpu(LibreHardwareMonitor.Hardware.HardwareType.GpuIntel, "Intel Arc A770", 16384));
+        Assert.False(HardwareSensorService.IsDiscreteGpu(LibreHardwareMonitor.Hardware.HardwareType.GpuAmd, "AMD Radeon(TM) Graphics", 512));
+        Assert.True(HardwareSensorService.IsDiscreteGpu(LibreHardwareMonitor.Hardware.HardwareType.GpuAmd, "AMD Radeon RX 7800 XT", 16384));
+    }
+
+    [Fact]
+    public void UpdateService_ExtractsReleaseNotesAndChannelConsistently()
+    {
+        const string sampleReleases = """
+            [
+              {
+                "tag_name": "v1.4.0-beta.1",
+                "prerelease": true,
+                "draft": false,
+                "html_url": "https://github.com/example/v1.4.0-beta.1",
+                "body": "## Novidades\n- Monitoramento de GPU expandido",
+                "assets": []
+              }
+            ]
+            """;
+
+        var result = UpdateService.EvaluateReleasesJson(sampleReleases, "1.3.0", includePrereleases: true);
+
+        Assert.True(result.UpdateAvailable);
+        Assert.True(result.IsPrerelease);
+        Assert.Contains("Monitoramento de GPU expandido", result.ReleaseNotes);
+    }
+
+    [Fact]
+    public void PackageCatalogService_ExtractsVersionSourceAndClassifiesSourceErrors()
+    {
+        const string sampleSearch =
+            "Nome               Id                         Versão   Origem\r\n" +
+            "---------------------------------------------------------------\r\n" +
+            "Notepad++          Notepad++.Notepad++        8.7.5    winget\r\n";
+
+        var results = PackageCatalogService.ParseWingetSearchResults(sampleSearch, new HashSet<string>());
+        var pkg = Assert.Single(results);
+        Assert.Equal("8.7.5", pkg.Version);
+        Assert.Equal("winget", pkg.Source);
+        Assert.Contains("8.7.5", pkg.DetailMeta);
+
+        Assert.Equal(
+            WingetOperationStatus.SourceError,
+            PackageCatalogService.ClassifyWingetFailure(unchecked((int)0x8A15000F), "Failed when searching source"));
+        Assert.Equal(
+            WingetOperationStatus.Failed,
+            PackageCatalogService.ClassifyWingetFailure(1, "generic failure"));
+    }
+
+    [Fact]
+    public void ScheduledMaintenanceService_BuildsCustomWeeklyScheduleWithInteractiveFlag()
+    {
+        var cfgInteractive = new WeeklyScheduleConfig
+        {
+            DayOfWeekCode = "WED",
+            TimeOfDay = "21:30",
+            OnlyWhenUserLoggedOn = true
+        };
+        string args1 = ScheduledMaintenanceService.BuildSchtasksCreateArgs(@"C:\App\PCControlHub.exe", cfgInteractive);
+        Assert.Contains("/D WED", args1);
+        Assert.Contains("/ST 21:30", args1);
+        Assert.Contains(" /IT ", args1);
+
+        var cfgAny = new WeeklyScheduleConfig
+        {
+            DayOfWeekCode = "FRI",
+            TimeOfDay = "08:05",
+            OnlyWhenUserLoggedOn = false
+        };
+        string args2 = ScheduledMaintenanceService.BuildSchtasksCreateArgs(@"C:\App\PCControlHub.exe", cfgAny);
+        Assert.Contains("/D FRI", args2);
+        Assert.Contains("/ST 08:05", args2);
+        Assert.DoesNotContain("/IT", args2);
+
+        Assert.True(ScheduledMaintenanceService.TryNormalizeTimeOfDay("9:5", out _) == false);
+        Assert.True(ScheduledMaintenanceService.TryNormalizeTimeOfDay("9:05", out string norm) && norm == "09:05");
+        Assert.False(ScheduledMaintenanceService.TryNormalizeTimeOfDay("25:00", out _));
     }
 }

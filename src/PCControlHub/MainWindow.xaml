@@ -221,6 +221,28 @@
                             </Grid>
                         </Border>
 
+                        <!-- Alerta discreto de atualização do aplicativo (#9) -->
+                        <Border Background="{StaticResource SuccessSoftBrush}" BorderBrush="{StaticResource SuccessBorderBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="18,14" Margin="0,0,0,14"
+                                Visibility="{Binding HasAppUpdateBanner, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                    <Button Style="{StaticResource PrimaryButtonStyle}" Content="Ver atualização"
+                                            Padding="14,8" MinHeight="34" Margin="0,0,8,0"
+                                            Command="{Binding OpenAutoUpdatePromptCommand}" />
+                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Dispensar"
+                                            Padding="12,8" MinHeight="34"
+                                            Command="{Binding DismissAppUpdateBannerCommand}" />
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding AppUpdateBannerTitle}" FontSize="13.5" FontWeight="SemiBold"
+                                               Foreground="{StaticResource SuccessBrush}" />
+                                    <TextBlock Text="{Binding AppUpdateBannerDetail}" FontSize="12"
+                                               Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
                         <!-- Alerta da Revisão Semanal (apps com atualização disponível) -->
                         <Border Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBorderBrush}"
                                 BorderThickness="1" CornerRadius="8" Padding="18,14" Margin="0,0,0,18"
@@ -393,7 +415,7 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="CPU" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding CpuCard.FormattedTemperature}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Text="{Binding CpuCard.HardwareMonitorTempText}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
                                     </DockPanel>
                                     <TextBlock Text="{Binding CpuCard.PrimaryValue, StringFormat={}{0:F1} %}" FontFamily="{StaticResource MonoFont}" FontSize="28" Margin="0,10,0,2" />
                                     <TextBlock Text="{Binding CpuCard.DetailText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
@@ -406,11 +428,12 @@
                                 <StackPanel>
                                     <DockPanel>
                                         <TextBlock Text="GPU" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding GpuCard.FormattedTemperature}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Text="{Binding GpuCard.HardwareMonitorTempText}" HorizontalAlignment="Right" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
                                     </DockPanel>
                                     <TextBlock Text="{Binding GpuCard.PrimaryValue, StringFormat={}{0:F1} %}" FontFamily="{StaticResource MonoFont}" FontSize="28" Margin="0,10,0,2" />
                                     <TextBlock Text="{Binding GpuCard.DetailText}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
-                                    <controls:SparklineChart Height="110" Margin="0,12,0,10" Values="{Binding GpuCard.HistoryPoints}" />
+                                    <TextBlock Text="{Binding GpuCard.SecondaryDetailText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource AccentBrush}" Margin="0,2,0,0" />
+                                    <controls:SparklineChart Height="94" Margin="0,10,0,10" Values="{Binding GpuCard.HistoryPoints}" />
                                     <TextBlock Text="{Binding GpuCard.ModelName}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Border>
@@ -428,6 +451,57 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+
+                        <!-- Sensores por adaptador de vídeo (GPU) & status do PawnIO (#3) -->
+                        <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,18"
+                                Visibility="{Binding HasGpuAdapters, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Adaptadores de Vídeo (GPU)" FontSize="15.5" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <ItemsControl ItemsSource="{Binding GpuAdapters}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="1.4*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                            <Border Background="{StaticResource RaisedBgBrush}" BorderBrush="{StaticResource LineBrush}"
+                                                                    BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding AdapterTypeLabel}" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding PrimaryBadgeText}" FontSize="11" Foreground="{StaticResource AccentBrush}" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="Uso" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                        <TextBlock Text="{Binding FormattedLoad}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="Temperatura" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                        <TextBlock Text="{Binding FormattedTemperature}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                                        <TextBlock Text="Clock" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                        <TextBlock Text="{Binding FormattedClock}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                                        <TextBlock Text="VRAM" FontSize="10.5" Foreground="{StaticResource MutedBrush}" />
+                                                        <TextBlock Text="{Binding FormattedVram}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" Foreground="{StaticResource AccentBrush}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
 
                         <Border Style="{StaticResource PanelCardStyle}" Padding="20">
                             <StackPanel>
@@ -855,8 +929,13 @@
 
                             <Border Style="{StaticResource PanelCardStyle}" Padding="20" Margin="0,0,0,16">
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Instalar selecionados"
-                                            Command="{Binding RequestInstallSelectedPackagesCommand}" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancelar"
+                                                Visibility="{Binding IsWingetOperationRunning, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding CancelWingetOperationCommand}" Margin="0,0,8,0" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Instalar selecionados"
+                                                Command="{Binding RequestInstallSelectedPackagesCommand}" />
+                                    </StackPanel>
                                     <StackPanel>
                                         <TextBlock Text="Instalação em lote de aplicativos" FontSize="15.5" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding WingetProgressText, TargetNullValue='Selecione os aplicativos desejados abaixo.'}"
@@ -899,7 +978,7 @@
                                                     <TextBlock Text="{Binding Monogram}" FontFamily="{StaticResource MonoFont}" FontSize="16"
                                                                Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 </Border>
-                                                <StackPanel VerticalAlignment="Center">
+                                                <StackPanel VerticalAlignment="Center" ToolTip="{Binding DetailMeta}">
                                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
                                                         <Run Text="{Binding Category, Mode=OneWay}" />
@@ -1264,7 +1343,7 @@
                             </Border>
                         </Grid>
 
-                        <!-- Sub-métricas individuais (MSI Afterburner style) -->
+                        <!-- Sub-métricas individuais -->
                         <Border Style="{StaticResource PanelCardStyle}" Padding="20">
                             <StackPanel>
                                 <TextBlock Text="Métricas exibidas" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,14" />
@@ -1516,20 +1595,55 @@
                                                        Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
                                         </StackPanel>
                                     </DockPanel>
+                                    <CheckBox Content="Verificar atualizações automaticamente ao iniciar"
+                                              IsChecked="{Binding AutoCheckUpdatesOnStartup}"
+                                              Foreground="{StaticResource InkBrush}" Margin="0,14,0,8" />
                                     <CheckBox Content="Incluir versões Beta (pré-lançamentos) ao verificar atualizações"
                                               IsChecked="{Binding IncludeBetaUpdates}"
-                                              Foreground="{StaticResource InkBrush}" Margin="0,14,0,14" />
+                                              Foreground="{StaticResource InkBrush}" Margin="0,0,0,14" />
+
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,14">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,10">
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Executar agora"
+                                                            Command="{Binding RunWeeklyReviewNowCommand}" Margin="0,0,8,0" />
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Salvar agenda"
+                                                            Command="{Binding SaveWeeklyScheduleCommand}" Margin="0,0,8,0" />
+                                                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Ativar / Desativar"
+                                                            Command="{Binding ToggleWeeklyReviewCommand}" />
+                                                </StackPanel>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="Revisão Semanal Automática" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding WeeklyReviewStatusText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                                                <TextBlock Text="Dia:" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0" />
+                                                <ComboBox ItemsSource="{Binding WeeklyScheduleDays}" DisplayMemberPath="DisplayName" SelectedValuePath="Code"
+                                                          SelectedValue="{Binding WeeklyScheduleDayCode}" Width="150" Margin="0,0,14,0" />
+                                                <TextBlock Text="Horário:" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0" />
+                                                <TextBox Text="{Binding WeeklyScheduleTime, UpdateSourceTrigger=PropertyChanged}" Width="72" Padding="8,6"
+                                                         Background="{StaticResource RaisedBgBrush}" Foreground="{StaticResource InkBrush}"
+                                                         BorderBrush="{StaticResource LineBrush}" Margin="0,0,16,0" />
+                                                <CheckBox Content="Executar apenas quando estiver conectado"
+                                                          IsChecked="{Binding WeeklyScheduleOnlyWhenLoggedOn}"
+                                                          Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding WeeklyLastRunSummary}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
 
                                     <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
                                         <DockPanel>
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Alternar Revisão Semanal" Command="{Binding ToggleWeeklyReviewCommand}" Margin="0,0,8,0" />
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exportar backup" Command="{Binding ExportProfilesCommand}" Margin="0,0,8,0" />
                                                 <Button Style="{StaticResource SecondaryButtonStyle}" Content="Importar backup" Command="{Binding ImportProfilesCommand}" />
                                             </StackPanel>
                                             <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="Automação &amp; Backup de Perfis" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding WeeklyReviewStatusText}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" />
+                                                <TextBlock Text="Backup de Configurações &amp; Perfis (.pch)" FontWeight="SemiBold" />
+                                                <TextBlock Text="Exporte ou importe preferências, overlay, perfis de jogos, histórico de apps e lista de ignorados."
+                                                           FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Border>

@@ -53,6 +53,8 @@ public sealed class UpdateService
         string? bestInstallerUrl = null;
         string? bestInstallerName = null;
         string? bestChecksumUrl = null;
+        string? bestNotes = null;
+        bool bestIsPre = false;
 
         foreach (var item in doc.RootElement.EnumerateArray())
         {
@@ -71,6 +73,8 @@ public sealed class UpdateService
             {
                 bestTag = cleanTag;
                 bestUrl = htmlUrl;
+                bestIsPre = isPre;
+                bestNotes = item.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() : null;
                 (bestInstallerUrl, bestInstallerName) = ExtractSetupAsset(item);
                 bestChecksumUrl = ExtractChecksumAssetUrl(item);
             }
@@ -90,7 +94,9 @@ public sealed class UpdateService
                 : $"Você já está na versão mais recente (v{currentVersion}).",
             bestInstallerUrl,
             ChecksumDownloadUrl: bestChecksumUrl,
-            InstallerFileName: bestInstallerName);
+            InstallerFileName: bestInstallerName,
+            ReleaseNotes: bestNotes,
+            IsPrerelease: bestIsPre);
     }
 
     public async Task<CommandExecutionResult> DownloadAndInstallUpdateAsync(

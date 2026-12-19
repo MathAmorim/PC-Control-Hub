@@ -202,34 +202,56 @@ public partial class App : Application
         var maintenance = new MaintenanceService(logger);
         var packageCatalog = new PackageCatalogService(logger, store);
 
-        var (freedBytes, deleted) = await cleanup.CleanTempFilesAsync();
-        await maintenance.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { });
-        var pendingUpdates = await packageCatalog.CheckSystemUpdatesForCheckupAsync();
-
-        double freedMb = freedBytes / 1024d / 1024d;
-        var summary = new WeeklyCheckupSummary
+        try
         {
-            CheckedAt = DateTimeOffset.Now,
-            FreedMegabytes = freedMb,
-            DeletedFiles = deleted,
-            PendingUpdatesCount = pendingUpdates.Count,
-            PendingUpdateNames = pendingUpdates.Take(5).Select(u => string.IsNullOrWhiteSpace(u.Name) ? u.Id : u.Name).ToList(),
-            IsDismissed = false
-        };
+            var (freedBytes, deleted) = await cleanup.CleanTempFilesAsync();
+            var dnsResult = await maintenance.RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Revisão Semanal (Cache DNS)", _ => { });
+            var pendingUpdates = await packageCatalog.CheckSystemUpdatesForCheckupAsync();
 
-        store.Update(vault => vault.LastWeeklyCheckup = summary);
+            double freedMb = freedBytes / 1024d / 1024d;
+            bool succeeded = dnsResult.Success;
+            string? errorMessage = dnsResult.Success ? null : dnsResult.Summary;
 
-        string updatesDetail = pendingUpdates.Count > 0
-            ? $" · {pendingUpdates.Count} app(s) com atualização disponível"
-            : " · Aplicativos atualizados";
+            var summary = new WeeklyCheckupSummary
+            {
+                CheckedAt = DateTimeOffset.Now,
+                Succeeded = succeeded,
+                ErrorMessage = errorMessage,
+                FreedMegabytes = freedMb,
+                DeletedFiles = deleted,
+                PendingUpdatesCount = pendingUpdates.Count,
+                PendingUpdateNames = pendingUpdates.Take(5).Select(u => string.IsNullOrWhiteSpace(u.Name) ? u.Id : u.Name).ToList(),
+                IsDismissed = false
+            };
 
-        logger.RecordAction(
-            "Revisão Semanal",
-            "Limpeza semanal automática concluída",
-            newValue: $"{deleted} arquivo(s) · {freedMb:F1} MB liberados{updatesDetail}");
+            store.Update(vault => vault.LastWeeklyCheckup = summary);
 
-        if (pendingUpdates.Count > 0)
-            await ShowWeeklyUpdatesNotificationAsync(pendingUpdates);
+            string updatesDetail = pendingUpdates.Count > 0
+                ? $" · {pendingUpdates.Count} app(s) com atualização disponível"
+                : " · Aplicativos atualizados";
+
+            logger.RecordAction(
+                "Revisão Semanal",
+                succeeded ? "Revisão semanal automática concluída" : "Revisão semanal concluída com erro",
+                newValue: succeeded
+                    ? $"{deleted} arquivo(s) · {freedMb:F1} MB liberados{updatesDetail}"
+                    : errorMessage);
+
+            if (pendingUpdates.Count > 0)
+                await ShowWeeklyUpdatesNotificationAsync(pendingUpdates);
+        }
+        catch (Exception ex)
+        {
+            var failedSummary = new WeeklyCheckupSummary
+            {
+                CheckedAt = DateTimeOffset.Now,
+                Succeeded = false,
+                ErrorMessage = ex.Message,
+                IsDismissed = false
+            };
+            store.Update(vault => vault.LastWeeklyCheckup = failedSummary);
+            logger.RecordAction("Revisão Semanal", "Falha na revisão semanal automática", newValue: ex.Message);
+        }
     }
 
     private static async Task ShowWeeklyUpdatesNotificationAsync(IReadOnlyList<WingetUpgradeEntry> pendingUpdates)

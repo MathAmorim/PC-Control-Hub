@@ -2,6 +2,29 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v1.4.0]
+
+### Hardware Monitor
+- Monitoramento de GPU expandido com exibição de consumo de VRAM (MB/GB e percentual) e temperaturas de CPU e GPU com indicação clara quando indisponíveis (`#3`).
+- Seleção inteligente de GPU principal em sistemas com vídeo integrado e dedicado, sem misturar sensores entre adaptadores diferentes.
+- Nova seção **Adaptadores de Vídeo (GPU)** exibindo uso, temperatura, clock e VRAM individualmente por adaptador, com isolamento de falhas por sensor.
+
+### Atualizador
+- Verificação automática configurável de atualizações ao iniciar, exibindo um banner discreto no **Painel** sem interromper o uso (`#9`).
+- Modal de atualização aprimorado mostrando versão atual e destino, canal (Estável/Beta), origem do instalador e resumo das notas da release.
+- Cancelamento e tratamento de falhas de download/instalação mantendo o aplicativo totalmente utilizável.
+
+### Instalar Apps (winget)
+- Busca e instalação mais robustas com parser alinhado por cabeçalho (independente de idioma), exibição de ID, versão e origem antes da instalação, timeout e botão **Cancelar** (`#8`).
+- Mensagens de diagnóstico distintas para ausência do `winget`, erro de fonte, timeout e cancelamento, além de resumo por aplicativo em operações em lote.
+
+### Revisão Semanal
+- Agendamento configurável de **dia da semana**, **horário** e opção **Executar apenas quando estiver conectado**, além de botão **Executar agora** (`#7`).
+- Registro explícito de sucesso ou falha da última execução e exibição do resultado diretamente em **Configurações**.
+
+### Qualidade
+- **43/43 testes unitários** aprovados em `Release`.
+
 ## [v1.3.0]
 
 ### Segurança nas Atualizações

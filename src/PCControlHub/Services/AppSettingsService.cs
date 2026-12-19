@@ -2,14 +2,23 @@ using PCControlHub.Models;
 
 namespace PCControlHub.Services;
 
+public sealed class WeeklyScheduleConfig
+{
+    public string DayOfWeekCode { get; set; } = "SUN"; // SUN, MON, TUE, WED, THU, FRI, SAT
+    public string TimeOfDay { get; set; } = "10:00";   // HH:mm
+    public bool OnlyWhenUserLoggedOn { get; set; } = true;
+}
+
 public sealed class AppSettingsData
 {
     public bool IncludeBetaUpdates { get; set; } = AppInfo.Version.Contains('-', StringComparison.Ordinal);
+    public bool AutoCheckUpdatesOnStartup { get; set; } = true;
     public bool WingetSearchDisclaimerAccepted { get; set; }
     public bool StartWithWindows { get; set; }
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartMinimizedToTray { get; set; }
     public bool IsWindowMaximized { get; set; }
+    public WeeklyScheduleConfig WeeklySchedule { get; set; } = new();
     public OverlaySettings Overlay { get; set; } = new();
 }
 

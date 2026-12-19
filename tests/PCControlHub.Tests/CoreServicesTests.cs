@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("1.2.1", AppInfo.Version);
+        Assert.Equal("1.3.0", AppInfo.Version);
     }
 
     [Fact]

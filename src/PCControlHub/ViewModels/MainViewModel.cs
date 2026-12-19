@@ -1738,8 +1738,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         {
                             var installRes = await _updateService.DownloadAndInstallUpdateAsync(
                                 res.InstallerDownloadUrl,
-                                msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => BusyMessage = msg));
-                            ShowNotice(installRes.Summary);
+                                res.ChecksumDownloadUrl,
+                                res.InstallerFileName,
+                                msg => System.Windows.Application.Current?.Dispatcher.Invoke(() => BusyMessage = msg),
+                                _auditLogger);
+                            ShowNotice(installRes.Summary, isError: !installRes.Success);
                             if (installRes.Success)
                                 System.Windows.Application.Current?.Dispatcher.Invoke(() => System.Windows.Application.Current.Shutdown());
                         },
@@ -1814,34 +1817,43 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         };
         if (dlg.ShowDialog() != true) return;
 
-        var bundle = ProfileExportService.ImportFromFile(dlg.FileName);
-        if (bundle == null)
+        var inspection = ProfileExportService.InspectFile(dlg.FileName);
+        if (!inspection.IsValid || inspection.Bundle == null)
         {
-            ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, "Arquivo .pch inválido ou corrompido."), isError: true);
+            ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, inspection.ErrorMessage ?? "Arquivo .pch inválido ou corrompido."), isError: true);
             return;
         }
 
-        _settings.IncludeBetaUpdates = bundle.Settings.IncludeBetaUpdates;
-        _settings.Overlay = bundle.Settings.Overlay ?? new OverlaySettings();
-        _settings.MinimizeToTrayOnClose = bundle.Settings.MinimizeToTrayOnClose;
-        _settings.StartMinimizedToTray = bundle.Settings.StartMinimizedToTray;
-        _settingsService.Save(_settings);
+        var bundle = inspection.Bundle;
+        OpenConfirmationModal(
+            "Confirmar importação de backup",
+            inspection.ConfirmationSummary ?? "Deseja substituir suas configurações atuais por este backup?",
+            RiskLevel.Medium,
+            () =>
+            {
+                var (ok, err) = ProfileExportService.ApplyBundleTransactionally(_dataStore, bundle);
+                if (!ok)
+                {
+                    ShowNotice(AppErrorCatalog.FormatMessage(AppErrorCode.ProfileImportExportFailed, err ?? "Falha ao gravar dados importados."), isError: true);
+                    return Task.CompletedTask;
+                }
 
-        if (bundle.InstalledApps.Count > 0)
-            _packageCatalogService.SaveInstalledHistory(bundle.InstalledApps);
-        if (bundle.IgnoredUpdateAppIds.Count > 0)
-            _packageCatalogService.SetIgnoredUpdateAppIds(bundle.IgnoredUpdateAppIds);
+                var reloaded = _settingsService.Load();
+                _settings.IncludeBetaUpdates = reloaded.IncludeBetaUpdates;
+                _settings.Overlay = reloaded.Overlay ?? new OverlaySettings();
+                _settings.MinimizeToTrayOnClose = reloaded.MinimizeToTrayOnClose;
+                _settings.StartMinimizedToTray = reloaded.StartMinimizedToTray;
 
-        LoadSettingsIntoProperties();
-        ReloadInstalledAppHistory();
-        _overlayAutoEnabledByGame = false;
-        SetOverlayActive(_settings.Overlay.IsEnabled, persistPreference: false, showNotice: false);
+                LoadSettingsIntoProperties();
+                ReloadInstalledAppHistory();
+                ReloadGameProfiles();
+                _overlayAutoEnabledByGame = false;
+                SetOverlayActive(_settings.Overlay.IsEnabled, persistPreference: false, showNotice: false);
 
-        GameProfiles.Clear();
-        foreach (var p in bundle.GameProfiles)
-            GameProfiles.Add(p);
-        _gameProfileService.SaveProfiles(GameProfiles);
-        ShowNotice($"Importados {GameProfiles.Count} perfil(is) de jogos e preferências.");
+                ShowNotice($"Backup importado com sucesso ({GameProfiles.Count} perfil(is) de jogos e preferências).");
+                return Task.CompletedTask;
+            },
+            confirmText: "Importar backup");
     }
 
     [RelayCommand]

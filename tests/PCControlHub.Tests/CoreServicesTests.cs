@@ -630,4 +630,154 @@ public sealed class CoreServicesTests
         var remaining = Assert.Single(filtered);
         Assert.Equal("OBSProject.OBSStudio", remaining.Id);
     }
+
+    [Fact]
+    public void InstallerVerificationService_AcceptsValidSha256AndRejectsTamperedOrUnsignedWhenRequired()
+    {
+        string sourcePe = Path.Combine(AppContext.BaseDirectory, "PCControlHub.exe");
+        Assert.True(File.Exists(sourcePe), $"Executável PE de referência não encontrado: {sourcePe}");
+
+        string tempFile = Path.Combine(Path.GetTempPath(), $"PCControlHub-Setup-v1.2.1-test-{Guid.NewGuid():N}.exe");
+        try
+        {
+            byte[] payload = File.ReadAllBytes(sourcePe);
+            File.WriteAllBytes(tempFile, payload);
+            string fileName = Path.GetFileName(tempFile);
+            string validHash = InstallerVerificationService.ComputeFileSha256(tempFile);
+            string checksums = $"{validHash}  {fileName}\n";
+
+            // 1. Executável PE íntegro com SHA-256 válido
+            var ok = InstallerVerificationService.VerifyInstaller(tempFile, fileName, checksums, requireSignature: false);
+            Assert.True(ok.IsValid, ok.Message);
+            Assert.Equal(validHash, ok.ComputedSha256);
+
+            // 2. Exigindo assinatura Authenticode em binário não assinado deve falhar
+            var noSig = InstallerVerificationService.VerifyInstaller(tempFile, fileName, checksums, requireSignature: true);
+            Assert.False(noSig.IsValid);
+
+            // 3. Manifesto sem entrada para o arquivo deve falhar
+            var missingEntry = InstallerVerificationService.VerifyInstaller(tempFile, fileName, $"{validHash}  outro-arquivo.exe");
+            Assert.False(missingEntry.IsValid);
+
+            // 4. Artefato adulterado (1 byte modificado) deve falhar na verificação SHA-256
+            payload[^1] ^= 0xFF;
+            File.WriteAllBytes(tempFile, payload);
+            var tampered = InstallerVerificationService.VerifyInstaller(tempFile, fileName, checksums, requireSignature: false);
+            Assert.False(tampered.IsValid);
+            Assert.Contains("SHA-256", tampered.Message);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+                File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void UpdateService_ExtractsSetupAndChecksumAssetUrlsFromReleaseJson()
+    {
+        const string sampleReleases = """
+            [
+              {
+                "tag_name": "v1.3.0",
+                "prerelease": false,
+                "draft": false,
+                "html_url": "https://github.com/example/v1.3.0",
+                "assets": [
+                  { "name": "PCControlHub-Setup-v1.3.0-win-x64.exe", "browser_download_url": "https://github.com/example/setup.exe" },
+                  { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/example/SHA256SUMS.txt" }
+                ]
+              }
+            ]
+            """;
+
+        var result = UpdateService.EvaluateReleasesJson(sampleReleases, "1.2.1", includePrereleases: false);
+
+        Assert.True(result.UpdateAvailable);
+        Assert.Equal("https://github.com/example/setup.exe", result.InstallerDownloadUrl);
+        Assert.Equal("PCControlHub-Setup-v1.3.0-win-x64.exe", result.InstallerFileName);
+        Assert.Equal("https://github.com/example/SHA256SUMS.txt", result.ChecksumDownloadUrl);
+    }
+
+    [Fact]
+    public void VaultSchemaMigrator_MigratesV1FixtureAndRejectsFutureSchemaVersion()
+    {
+        var v1Fixture = new AppDataVault
+        {
+            SchemaVersion = 1,
+            Settings = new AppSettingsData
+            {
+                Overlay = new OverlaySettings
+                {
+                    CornerIndex = 99,
+                    FontSize = 100,
+                    SectionOrder = new List<OverlaySectionId> { OverlaySectionId.Fps }
+                }
+            },
+            IgnoredUpdateAppIds = new List<string> { "Git.Git", "git.git", "  " }
+        };
+
+        var migrated = VaultSchemaMigrator.ValidateAndMigrate(v1Fixture);
+        Assert.True(migrated.Success);
+        Assert.Equal(AppDataVault.CurrentSchemaVersion, migrated.Vault!.SchemaVersion);
+        Assert.Equal(3, migrated.Vault.Settings.Overlay.CornerIndex);
+        Assert.Equal(28.0, migrated.Vault.Settings.Overlay.FontSize);
+        Assert.Equal(4, migrated.Vault.Settings.Overlay.SectionOrder.Count);
+        Assert.Single(migrated.Vault.IgnoredUpdateAppIds);
+
+        var futureVault = new AppDataVault { SchemaVersion = AppDataVault.CurrentSchemaVersion + 10 };
+        var rejected = VaultSchemaMigrator.ValidateAndMigrate(futureVault);
+        Assert.False(rejected.Success);
+        Assert.Contains("não suportada", rejected.ErrorMessage);
+    }
+
+    [Fact]
+    public void ProfileExportService_ValidatesRejectsCorruptedAndRollsBackFailedTransaction()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pch-tx-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new AppDataStore(tempDir);
+            store.Update(v =>
+            {
+                v.Settings.MinimizeToTrayOnClose = false;
+                v.GameProfiles.Add(new GameProfile { Name = "OriginalGame", ExecutableName = "orig.exe" });
+            });
+
+            // 1. Backup truncado/corrompido é rejeitado com mensagem clara
+            byte[] validBytes = ProfileExportService.EncodeBundle(
+                new AppSettingsData { MinimizeToTrayOnClose = true },
+                new[] { new GameProfile { Name = "ImportedGame", ExecutableName = "imp.exe" } });
+            byte[] truncated = validBytes[..20];
+            var badInspection = ProfileExportService.InspectBytes(truncated);
+            Assert.False(badInspection.IsValid);
+            Assert.False(string.IsNullOrWhiteSpace(badInspection.ErrorMessage));
+
+            // 2. Backup com esquema futuro é rejeitado
+            var futureBundle = new ExportedConfigBundle { SchemaVersion = AppDataVault.CurrentSchemaVersion + 5 };
+            var futureInspection = ProfileExportService.InspectBytes(PchFileCodec.Encode(futureBundle));
+            Assert.False(futureInspection.IsValid);
+            Assert.Contains("não suportado", futureInspection.ErrorMessage);
+
+            // 3. Falha na transação preserva os dados anteriores intactos
+            var failedTx = store.ReplaceVaultTransactionally(_ => new AppDataVault { SchemaVersion = 999 });
+            Assert.False(failedTx.Success);
+            Assert.Equal("OriginalGame", store.Read(v => v.GameProfiles[0].Name));
+            Assert.False(store.Read(v => v.Settings.MinimizeToTrayOnClose));
+
+            // 4. Backup válido inspeciona resumo e aplica transacionalmente
+            var okInspection = ProfileExportService.InspectBytes(validBytes);
+            Assert.True(okInspection.IsValid);
+            Assert.Contains("1 perfil(is)", okInspection.ConfirmationSummary);
+            var applied = ProfileExportService.ApplyBundleTransactionally(store, okInspection.Bundle!);
+            Assert.True(applied.Success);
+            Assert.Equal("ImportedGame", store.Read(v => v.GameProfiles[0].Name));
+            Assert.True(store.Read(v => v.Settings.MinimizeToTrayOnClose));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, true);
+        }
+    }
 }

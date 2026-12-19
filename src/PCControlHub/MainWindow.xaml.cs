@@ -134,12 +134,7 @@ public partial class MainWindow : Window
 
     private void UpdateLiveOverlayPreview(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings)
     {
-        byte alpha = (byte)Math.Clamp(Math.Round(settings.BackgroundOpacity * 255.0), 0, 255);
-        OverlayPreviewBox.Background = new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
-        OverlayPreviewBox.BorderBrush = alpha > 15
-            ? new SolidColorBrush(Color.FromArgb(Math.Min((byte)120, alpha), 43, 48, 56))
-            : Brushes.Transparent;
-        OverlayPreviewBox.BorderThickness = alpha > 15 ? new Thickness(1) : new Thickness(0);
+        OverlayWindow.ApplyBackgroundBoxStyle(OverlayPreviewBox, settings.BackgroundOpacity);
         OverlayPreviewHost.Content = OverlayWindow.BuildVisualContent(sections, settings);
     }
 

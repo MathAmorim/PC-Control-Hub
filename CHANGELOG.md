@@ -2,6 +2,16 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.0.2]
+
+### Monitor de Desempenho
+- Ajustado o fundo do Monitor de Desempenho para acompanhar os limites do texto sem margem interna extra, eliminando o recuo quando a opacidade está em `0%` e reduzindo o espaçamento interno nos layouts horizontal e vertical (`#21`).
+- Corrigidas as barras deslizantes de **Layout & Posição** (incluindo opacidade, intervalo, fonte e margens) e **Escala de texto** para acompanhar diretamente o ponto clicado na trilha, sem alternar indevidamente entre os extremos (`#22`).
+- Padronizados em maiúsculas (`FPS`, `CPU`, `GPU`, `RAM`) os nomes exibidos na lista de ordenação do Monitor de Desempenho, preservando a ordem salva (`#22`).
+
+### Qualidade
+- **56/56 testes unitários** aprovados em `Release`.
+
 ## [v2.0.1]
 
 ### Tema Claro e Troca Imediata

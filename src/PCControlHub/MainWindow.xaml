@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:PCControlHub.Controls"
+        xmlns:converters="clr-namespace:PCControlHub.Converters"
         Title="PC Control Hub"
         Icon="app.ico"
         Width="1280" Height="840"
@@ -13,6 +14,7 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <converters:OverlaySectionDisplayConverter x:Key="OverlaySectionDisplayConverter" />
     </Window.Resources>
 
     <Grid>
@@ -1189,7 +1191,7 @@
                                 </Grid>
 
                                 <Border Background="#090B0E" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="18" MinHeight="64">
-                                    <Border x:Name="OverlayPreviewBox" CornerRadius="6" Padding="12,7" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <Border x:Name="OverlayPreviewBox" HorizontalAlignment="Left" VerticalAlignment="Center">
                                         <ContentControl x:Name="OverlayPreviewHost" />
                                     </Border>
                                 </Border>
@@ -1251,15 +1253,15 @@
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="{Binding OverlayRefreshIntervalMs, StringFormat={}Intervalo: {0} ms}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                            <Slider Minimum="250" Maximum="2000" TickFrequency="250" IsSnapToTickEnabled="True" Value="{Binding OverlayRefreshIntervalMs}" />
+                                            <Slider Minimum="250" Maximum="2000" TickFrequency="250" SmallChange="250" LargeChange="250" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayRefreshIntervalMs}" />
                                         </StackPanel>
                                     </Grid>
 
                                     <TextBlock Text="{Binding OverlayFontSize, StringFormat={}Tamanho da fonte: {0:F1} px}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,4" />
-                                    <Slider Minimum="10" Maximum="22" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding OverlayFontSize}" Margin="0,0,0,10" />
+                                    <Slider Minimum="10" Maximum="22" TickFrequency="0.5" SmallChange="0.5" LargeChange="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayFontSize}" Margin="0,0,0,10" />
 
                                     <TextBlock Text="{Binding OverlayBackgroundOpacity, StringFormat={}Opacidade do fundo: {0:P0}}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding OverlayBackgroundOpacity}" Margin="0,0,0,10" />
+                                    <Slider Minimum="0" Maximum="1" TickFrequency="0.05" SmallChange="0.05" LargeChange="0.1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayBackgroundOpacity}" Margin="0,0,0,10" />
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -1269,11 +1271,11 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
                                             <TextBlock Text="{Binding OverlayMarginX, StringFormat={}Margem X: {0:F0} px}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                            <Slider Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding OverlayMarginX}" />
+                                            <Slider Minimum="0" Maximum="200" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayMarginX}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="2">
                                             <TextBlock Text="{Binding OverlayMarginY, StringFormat={}Margem Y: {0:F0} px}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
-                                            <Slider Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding OverlayMarginY}" />
+                                            <Slider Minimum="0" Maximum="200" TickFrequency="1" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Value="{Binding OverlayMarginY}" />
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -1340,7 +1342,7 @@
                                                         PreviewMouseLeftButtonDown="OnOverlaySectionMouseDown">
                                                     <DockPanel>
                                                         <TextBlock DockPanel.Dock="Left" Text="⋮⋮" Foreground="{DynamicResource MutedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Converter={StaticResource OverlaySectionDisplayConverter}}" FontFamily="{StaticResource MonoFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                     </DockPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -1619,7 +1621,7 @@
                                                     <ComboBoxItem Content="Claro" />
                                                 </ComboBox>
                                                 <TextBlock Text="Escala de texto:" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0" />
-                                                <Slider Minimum="0.9" Maximum="1.25" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                <Slider Minimum="0.9" Maximum="1.25" TickFrequency="0.05" SmallChange="0.05" LargeChange="0.05" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
                                                         Value="{Binding UiFontScale}" Width="140" VerticalAlignment="Center"
                                                         AutomationProperties.Name="Escala de texto da interface" />
                                                 <TextBlock Text="{Binding UiFontScaleDisplay}" FontFamily="{StaticResource MonoFont}" FontSize="12"

@@ -41,14 +41,29 @@ public partial class OverlayWindow : Window
         SetWindowLong(hwnd, GwlExStyle, exStyle | WsExTransparent | WsExToolWindow | WsExNoActivate);
     }
 
-    public void Render(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings, GameWindowBounds? targetBounds = null)
+    public static Thickness ComputeBackgroundPadding(double backgroundOpacity)
     {
-        byte alpha = (byte)Math.Clamp(Math.Round(settings.BackgroundOpacity * 255.0), 0, 255);
-        RootBorder.Background = new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
-        RootBorder.BorderBrush = alpha > 15
+        byte alpha = (byte)Math.Clamp(Math.Round(backgroundOpacity * 255.0), 0, 255);
+        return alpha == 0 ? new Thickness(0) : new Thickness(4, 2, 4, 2);
+    }
+
+    public static void ApplyBackgroundBoxStyle(Border border, double backgroundOpacity)
+    {
+        byte alpha = (byte)Math.Clamp(Math.Round(backgroundOpacity * 255.0), 0, 255);
+        border.Padding = ComputeBackgroundPadding(backgroundOpacity);
+        border.CornerRadius = alpha == 0 ? new CornerRadius(0) : new CornerRadius(4);
+        border.Background = alpha == 0
+            ? Brushes.Transparent
+            : new SolidColorBrush(Color.FromArgb(alpha, 16, 18, 22));
+        border.BorderBrush = alpha > 15
             ? new SolidColorBrush(Color.FromArgb(Math.Min((byte)120, alpha), 43, 48, 56))
             : Brushes.Transparent;
-        RootBorder.BorderThickness = alpha > 15 ? new Thickness(1) : new Thickness(0);
+        border.BorderThickness = alpha > 15 ? new Thickness(1) : new Thickness(0);
+    }
+
+    public void Render(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings, GameWindowBounds? targetBounds = null)
+    {
+        ApplyBackgroundBoxStyle(RootBorder, settings.BackgroundOpacity);
 
         OverlayHost.Content = BuildVisualContent(sections, settings);
         UpdateLayout();
@@ -124,9 +139,10 @@ public partial class OverlayWindow : Window
         else
         {
             var list = new StackPanel { Orientation = Orientation.Vertical };
-            foreach (var sec in sections)
+            for (int i = 0; i < sections.Count; i++)
             {
-                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2), MinWidth = 175 };
+                var sec = sections[i];
+                var row = new DockPanel { Margin = new Thickness(0, i > 0 ? 2 : 0, 0, 0) };
                 row.Children.Add(new TextBlock
                 {
                     Text = sec.Header,
@@ -134,7 +150,7 @@ public partial class OverlayWindow : Window
                     FontSize = fontSize,
                     FontWeight = FontWeights.Bold,
                     Foreground = ParseBrush(sec.ColorHex),
-                    Margin = new Thickness(0, 0, 14, 0),
+                    Margin = new Thickness(0, 0, 10, 0),
                     Effect = shadow
                 });
 

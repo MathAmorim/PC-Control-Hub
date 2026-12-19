@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("2.0.1", AppInfo.Version);
+        Assert.Equal("2.0.2", AppInfo.Version);
     }
 
     [Fact]
@@ -1129,5 +1129,33 @@ public sealed class CoreServicesTests
         {
             ThemeAndWindowService.ThemeChanged -= Handler;
         }
+    }
+
+    [Fact]
+    public void OverlayWindow_ComputeBackgroundPaddingRemovesExtraInsetAtZeroOpacity()
+    {
+        var zeroPadding = OverlayWindow.ComputeBackgroundPadding(0.0);
+        Assert.Equal(0, zeroPadding.Left);
+        Assert.Equal(0, zeroPadding.Top);
+        Assert.Equal(0, zeroPadding.Right);
+        Assert.Equal(0, zeroPadding.Bottom);
+
+        var partialPadding = OverlayWindow.ComputeBackgroundPadding(0.5);
+        Assert.Equal(4, partialPadding.Left);
+        Assert.Equal(2, partialPadding.Top);
+        Assert.Equal(4, partialPadding.Right);
+        Assert.Equal(2, partialPadding.Bottom);
+
+        var fullPadding = OverlayWindow.ComputeBackgroundPadding(1.0);
+        Assert.Equal(partialPadding, fullPadding);
+    }
+
+    [Fact]
+    public void OverlaySectionDisplayConverter_FormatsAllSectionNamesInUppercase()
+    {
+        Assert.Equal("FPS", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Fps));
+        Assert.Equal("CPU", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Cpu));
+        Assert.Equal("GPU", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Gpu));
+        Assert.Equal("RAM", PCControlHub.Converters.OverlaySectionDisplayConverter.FormatSectionName(OverlaySectionId.Ram));
     }
 }

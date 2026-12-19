@@ -11,8 +11,8 @@
         SizeToContent="WidthAndHeight"
         IsHitTestVisible="False">
     <Border x:Name="RootBorder"
-            CornerRadius="6"
-            Padding="12,7">
+            CornerRadius="0"
+            Padding="0">
         <ContentControl x:Name="OverlayHost" />
     </Border>
 </Window>

@@ -2,7 +2,7 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
-## [v2.1.0-b1]
+## [v2.1.0-beta1]
 
 ### Monitor de Desempenho sem UAC (Serviço em Segundo Plano)
 - Novo serviço de telemetria em segundo plano (`PCControlHubTelemetry`), instalado e atualizado automaticamente pelo instalador do PC Control Hub e removido na desinstalação.

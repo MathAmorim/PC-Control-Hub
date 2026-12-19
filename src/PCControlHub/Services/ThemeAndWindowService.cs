@@ -32,6 +32,10 @@ public static class ThemeAndWindowService
     public const double MinWindowWidth = 960;
     public const double MinWindowHeight = 640;
 
+    public static AppThemeMode CurrentTheme { get; private set; } = AppThemeMode.Dark;
+
+    public static event Action<AppThemeMode>? ThemeChanged;
+
     public static WindowPlacementData EnsureVisibleOnScreens(
         WindowPlacementData? saved,
         IReadOnlyList<ScreenRect> screens)
@@ -86,40 +90,59 @@ public static class ThemeAndWindowService
         };
     }
 
+    public static IReadOnlyDictionary<string, string> GetPalette(AppThemeMode mode)
+    {
+        bool light = mode == AppThemeMode.Light;
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["BaseBgBrush"] = light ? "#F3F5F8" : "#101216",
+            ["SidebarBgBrush"] = light ? "#E9EDF2" : "#13161A",
+            ["PanelBgBrush"] = light ? "#FFFFFF" : "#181B20",
+            ["RaisedBgBrush"] = light ? "#EEF2F7" : "#20242B",
+            ["LineBrush"] = light ? "#CBD5E1" : "#2B3038",
+            ["InkBrush"] = light ? "#0F172A" : "#EDF0F4",
+            ["MutedBrush"] = light ? "#475569" : "#A2AAB7",
+            ["AccentBrush"] = light ? "#1D4ED8" : "#A8C7FA",
+            ["AccentHoverBrush"] = light ? "#1E40AF" : "#BFDBFE",
+            ["OnAccentBrush"] = light ? "#FFFFFF" : "#101216",
+            ["SuccessBrush"] = light ? "#15803D" : "#82C99B",
+            ["WarningBrush"] = light ? "#B45309" : "#E4BD76",
+            ["DangerBrush"] = light ? "#B91C1C" : "#E38B8B",
+            ["AccentSoftBrush"] = light ? "#181D4ED8" : "#14A8C7FA",
+            ["AccentBorderBrush"] = light ? "#551D4ED8" : "#55A8C7FA",
+            ["SuccessSoftBrush"] = light ? "#1615803D" : "#1082C99B",
+            ["SuccessBorderBrush"] = light ? "#4415803D" : "#3382C99B",
+            ["WarningSoftBrush"] = light ? "#18B45309" : "#10E4BD76",
+            ["WarningBorderBrush"] = light ? "#48B45309" : "#40E4BD76",
+            ["DangerSoftBrush"] = light ? "#16B91C1C" : "#10E38B8B",
+            ["DangerBorderBrush"] = light ? "#48B91C1C" : "#40E38B8B",
+            ["ToastInfoBgBrush"] = light ? "#F0F6FF" : "#EE182230",
+            ["ToastErrorBgBrush"] = light ? "#FEF2F2" : "#EE2A181B",
+            ["ModalBackdropBrush"] = light ? "#800F172A" : "#BF000000",
+            ["MouseArenaBackdropBrush"] = light ? "#CC0F172A" : "#D90B0D10",
+            ["SparklineFillBrush"] = light ? "#1E1D4ED8" : "#18A8C7FA"
+        };
+    }
+
     public static void ApplyTheme(AppThemeMode mode)
     {
+        CurrentTheme = mode;
         var app = Application.Current;
-        if (app == null) return;
+        if (app != null)
+        {
+            foreach (var pair in GetPalette(mode))
+                SetBrush(app.Resources, pair.Key, pair.Value);
+        }
 
-        bool light = mode == AppThemeMode.Light;
-        SetBrush(app.Resources, "BaseBgBrush", light ? "#F3F5F8" : "#101216");
-        SetBrush(app.Resources, "SidebarBgBrush", light ? "#E9EDF2" : "#13161A");
-        SetBrush(app.Resources, "PanelBgBrush", light ? "#FFFFFF" : "#181B20");
-        SetBrush(app.Resources, "RaisedBgBrush", light ? "#EEF1F6" : "#20242B");
-        SetBrush(app.Resources, "LineBrush", light ? "#D0D7E2" : "#2B3038");
-        SetBrush(app.Resources, "InkBrush", light ? "#111827" : "#EDF0F4");
-        SetBrush(app.Resources, "MutedBrush", light ? "#4B5563" : "#A2AAB7");
-        SetBrush(app.Resources, "AccentBrush", light ? "#1D4ED8" : "#A8C7FA");
-        SetBrush(app.Resources, "AccentHoverBrush", light ? "#1E40AF" : "#BFDBFE");
-        SetBrush(app.Resources, "SuccessBrush", light ? "#15803D" : "#82C99B");
-        SetBrush(app.Resources, "WarningBrush", light ? "#B45309" : "#E4BD76");
-        SetBrush(app.Resources, "DangerBrush", light ? "#B91C1C" : "#E38B8B");
-        SetBrush(app.Resources, "AccentSoftBrush", light ? "#181D4ED8" : "#14A8C7FA");
-        SetBrush(app.Resources, "AccentBorderBrush", light ? "#551D4ED8" : "#55A8C7FA");
-        SetBrush(app.Resources, "SuccessSoftBrush", light ? "#1415803D" : "#1082C99B");
-        SetBrush(app.Resources, "SuccessBorderBrush", light ? "#4015803D" : "#3382C99B");
-        SetBrush(app.Resources, "WarningSoftBrush", light ? "#14B45309" : "#10E4BD76");
-        SetBrush(app.Resources, "WarningBorderBrush", light ? "#40B45309" : "#40E4BD76");
-        SetBrush(app.Resources, "DangerSoftBrush", light ? "#14B91C1C" : "#10E38B8B");
-        SetBrush(app.Resources, "DangerBorderBrush", light ? "#40B91C1C" : "#40E38B8B");
+        ThemeChanged?.Invoke(mode);
     }
 
     private static void SetBrush(ResourceDictionary resources, string key, string hex)
     {
         var color = (Color)ColorConverter.ConvertFromString(hex);
-        if (resources[key] is SolidColorBrush brush && !brush.IsFrozen)
-            brush.Color = color;
-        else
-            resources[key] = new SolidColorBrush(color);
+        var brush = new SolidColorBrush(color);
+        if (brush.CanFreeze)
+            brush.Freeze();
+        resources[key] = brush;
     }
 }

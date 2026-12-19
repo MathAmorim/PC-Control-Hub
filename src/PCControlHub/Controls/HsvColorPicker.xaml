@@ -4,7 +4,7 @@
              Width="320">
     <StackPanel>
         <!-- Quadrado Saturação/Brilho (estilo Google Color Picker) -->
-        <Border CornerRadius="6" ClipToBounds="True" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Height="165" Margin="0,0,0,12">
+        <Border CornerRadius="6" ClipToBounds="True" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Height="165" Margin="0,0,0,12">
             <Grid x:Name="SvArea" Cursor="Cross"
                   MouseLeftButtonDown="OnSvMouseDown"
                   MouseMove="OnSvMouseMove"
@@ -33,7 +33,7 @@
         </Border>
 
         <!-- Barra de Matiz (Hue 0 - 360) -->
-        <Border CornerRadius="6" Height="16" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,0,12">
+        <Border CornerRadius="6" Height="16" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,0,12">
             <Grid x:Name="HueBar" Cursor="Hand"
                   MouseLeftButtonDown="OnHueMouseDown"
                   MouseMove="OnHueMouseMove"
@@ -60,11 +60,11 @@
         <!-- Preview + Campo HEX -->
         <DockPanel Margin="0,0,0,10">
             <Border x:Name="PreviewSwatch" DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="6"
-                    BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Margin="0,0,10,0" />
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Margin="0,0,10,0" />
             <TextBox x:Name="HexInput" VerticalContentAlignment="Center" Padding="10,6"
                      FontFamily="{StaticResource MonoFont}" FontSize="13"
-                     Background="{StaticResource BaseBgBrush}" Foreground="{StaticResource InkBrush}"
-                     BorderBrush="{StaticResource LineBrush}"
+                     Background="{DynamicResource BaseBgBrush}" Foreground="{DynamicResource InkBrush}"
+                     BorderBrush="{DynamicResource LineBrush}"
                      TextChanged="OnHexTextChanged" />
         </DockPanel>
 

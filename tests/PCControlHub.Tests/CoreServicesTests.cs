@@ -84,7 +84,7 @@ public sealed class CoreServicesTests
     [Fact]
     public void AppInfo_ExposesSemanticVersionFromCsproj()
     {
-        Assert.Equal("2.0.1-beta2", AppInfo.Version);
+        Assert.Equal("2.0.1", AppInfo.Version);
     }
 
     [Fact]
@@ -1078,6 +1078,56 @@ public sealed class CoreServicesTests
         {
             if (Directory.Exists(tempDir))
                 Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public void ThemeAndWindowService_ProvidesCompleteDistinctPalettesForDarkAndLight()
+    {
+        var dark = ThemeAndWindowService.GetPalette(AppThemeMode.Dark);
+        var light = ThemeAndWindowService.GetPalette(AppThemeMode.Light);
+
+        Assert.Equal(dark.Keys.OrderBy(k => k), light.Keys.OrderBy(k => k));
+
+        string[] criticalKeys =
+        {
+            "BaseBgBrush", "SidebarBgBrush", "PanelBgBrush", "RaisedBgBrush",
+            "LineBrush", "InkBrush", "MutedBrush", "AccentBrush", "OnAccentBrush",
+            "ToastInfoBgBrush", "ToastErrorBgBrush", "ModalBackdropBrush", "SparklineFillBrush"
+        };
+
+        foreach (string key in criticalKeys)
+        {
+            Assert.True(dark.ContainsKey(key), $"Chave ausente no tema escuro: {key}");
+            Assert.True(light.ContainsKey(key), $"Chave ausente no tema claro: {key}");
+            Assert.NotEqual(dark[key], light[key]);
+        }
+
+        // Garante contraste claro/escuro entre fundo de cartão e texto principal no modo claro
+        Assert.Equal("#FFFFFF", light["PanelBgBrush"]);
+        Assert.Equal("#0F172A", light["InkBrush"]);
+    }
+
+    [Fact]
+    public void ThemeAndWindowService_ApplyThemeUpdatesCurrentThemeAndNotifiesSubscribers()
+    {
+        AppThemeMode? notified = null;
+        void Handler(AppThemeMode mode) => notified = mode;
+
+        ThemeAndWindowService.ThemeChanged += Handler;
+        try
+        {
+            ThemeAndWindowService.ApplyTheme(AppThemeMode.Light);
+            Assert.Equal(AppThemeMode.Light, ThemeAndWindowService.CurrentTheme);
+            Assert.Equal(AppThemeMode.Light, notified);
+
+            ThemeAndWindowService.ApplyTheme(AppThemeMode.Dark);
+            Assert.Equal(AppThemeMode.Dark, ThemeAndWindowService.CurrentTheme);
+            Assert.Equal(AppThemeMode.Dark, notified);
+        }
+        finally
+        {
+            ThemeAndWindowService.ThemeChanged -= Handler;
         }
     }
 }

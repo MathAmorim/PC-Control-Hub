@@ -6,22 +6,22 @@
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource BaseBgBrush}"
-        Foreground="{StaticResource InkBrush}"
+        Background="{DynamicResource BaseBgBrush}"
+        Foreground="{DynamicResource InkBrush}"
         FontFamily="{StaticResource SansFont}">
 
     <Border Padding="24">
         <StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                <Border Background="#2D161A" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="CodeText" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource DangerBrush}" />
+                <Border Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="CodeText" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" />
                 </Border>
                 <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
             </StackPanel>
 
-            <TextBlock x:Name="SuggestedActionText" FontSize="13" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
+            <TextBlock x:Name="SuggestedActionText" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
 
-            <TextBlock Text="Detalhes do erro" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6" />
+            <TextBlock Text="Detalhes do erro" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" />
             <TextBox x:Name="DetailsBox"
                      IsReadOnly="True"
                      TextWrapping="Wrap"
@@ -30,14 +30,14 @@
                      Padding="10,8"
                      FontFamily="{StaticResource MonoFont}"
                      FontSize="12"
-                     Background="{StaticResource PanelBgBrush}"
-                     Foreground="{StaticResource InkBrush}"
-                     BorderBrush="{StaticResource LineBrush}"
+                     Background="{DynamicResource PanelBgBrush}"
+                     Foreground="{DynamicResource InkBrush}"
+                     BorderBrush="{DynamicResource LineBrush}"
                      Margin="0,0,0,14" />
 
-            <TextBlock Text="Arquivo de log" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
-            <Border Background="{StaticResource PanelBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,20">
-                <TextBlock x:Name="LogPathText" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="Arquivo de log" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,4" />
+            <Border Background="{DynamicResource PanelBgBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,20">
+                <TextBlock x:Name="LogPathText" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             </Border>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

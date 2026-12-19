@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using PCControlHub.Services;
 
 namespace PCControlHub.Controls;
 
@@ -19,7 +20,7 @@ public sealed class SparklineChart : Canvas
         nameof(StrokeBrush),
         typeof(Brush),
         typeof(SparklineChart),
-        new PropertyMetadata(new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A8C7FA")), OnVisualPropertyChanged));
+        new PropertyMetadata(null, OnVisualPropertyChanged));
 
     public IEnumerable? Values
     {
@@ -27,9 +28,9 @@ public sealed class SparklineChart : Canvas
         set => SetValue(ValuesProperty, value);
     }
 
-    public Brush StrokeBrush
+    public Brush? StrokeBrush
     {
-        get => (Brush)GetValue(StrokeBrushProperty);
+        get => (Brush?)GetValue(StrokeBrushProperty);
         set => SetValue(StrokeBrushProperty, value);
     }
 
@@ -37,6 +38,28 @@ public sealed class SparklineChart : Canvas
     {
         ClipToBounds = true;
         SizeChanged += (_, _) => Redraw();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        ThemeAndWindowService.ThemeChanged -= OnThemeChanged;
+        ThemeAndWindowService.ThemeChanged += OnThemeChanged;
+        Redraw();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        ThemeAndWindowService.ThemeChanged -= OnThemeChanged;
+    }
+
+    private void OnThemeChanged(AppThemeMode _)
+    {
+        if (Dispatcher.CheckAccess())
+            Redraw();
+        else
+            Dispatcher.Invoke(Redraw);
     }
 
     private static void OnValuesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -55,6 +78,13 @@ public sealed class SparklineChart : Canvas
 
     private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => Redraw();
 
+    private Brush ResolveBrush(string key, string fallbackHex)
+    {
+        if (TryFindResource(key) is Brush resourceBrush)
+            return resourceBrush;
+        return new SolidColorBrush((Color)ColorConverter.ConvertFromString(fallbackHex));
+    }
+
     private void Redraw()
     {
         Children.Clear();
@@ -63,7 +93,7 @@ public sealed class SparklineChart : Canvas
         double h = ActualHeight;
         if (w <= 2 || h <= 2) return;
 
-        var gridBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2B3038"));
+        var gridBrush = ResolveBrush("LineBrush", "#2B3038");
         foreach (double ratio in new[] { 0.3, 0.6, 0.9 })
         {
             Children.Add(new Line
@@ -105,7 +135,9 @@ public sealed class SparklineChart : Canvas
 
         fillPoints.Add(new Point(w, h));
 
-        var fillBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0CA8C7FA"));
+        var strokeBrush = StrokeBrush ?? ResolveBrush("AccentBrush", "#A8C7FA");
+        var fillBrush = ResolveBrush("SparklineFillBrush", "#18A8C7FA");
+
         Children.Add(new Polygon
         {
             Points = fillPoints,
@@ -115,8 +147,8 @@ public sealed class SparklineChart : Canvas
         Children.Add(new Polyline
         {
             Points = polyPoints,
-            Stroke = StrokeBrush,
-            StrokeThickness = 1.5,
+            Stroke = strokeBrush,
+            StrokeThickness = 1.6,
             StrokeLineJoin = PenLineJoin.Round
         });
     }

@@ -55,13 +55,13 @@ public sealed class MonitorTestCanvas : Canvas
     public MonitorTestCanvas()
     {
         ClipToBounds = true;
-        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#101216"));
+        SetResourceReference(BackgroundProperty, "BaseBgBrush");
 
-        var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A8C7FA"));
-        var muted = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A2AAB7"));
+        _nativeBlock = new Rectangle { Width = 44, Height = 26, RadiusX = 4, RadiusY = 4 };
+        _nativeBlock.SetResourceReference(Shape.FillProperty, "AccentBrush");
 
-        _nativeBlock = new Rectangle { Width = 44, Height = 26, RadiusX = 4, RadiusY = 4, Fill = accent };
-        _sixtyHzBlock = new Rectangle { Width = 44, Height = 26, RadiusX = 4, RadiusY = 4, Fill = muted };
+        _sixtyHzBlock = new Rectangle { Width = 44, Height = 26, RadiusX = 4, RadiusY = 4 };
+        _sixtyHzBlock.SetResourceReference(Shape.FillProperty, "MutedBrush");
 
         Children.Add(_nativeBlock);
         Children.Add(_sixtyHzBlock);

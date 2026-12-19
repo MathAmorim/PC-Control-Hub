@@ -2,6 +2,24 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.0.1]
+
+### Tema Claro e Troca Imediata
+- Corrigido o contraste do modo claro em todas as páginas, eliminando cartões escuros sobre texto escuro no **Painel** e ajustando bordas, gráficos, notificações, caixas de seleção e janelas auxiliares (`#20`).
+- A alternância entre **Tema Escuro** e **Tema Claro** agora é aplicada imediatamente em toda a interface, sem precisar fechar ou reiniciar o aplicativo, preservando a escolha ao reabrir.
+
+### Atualização e Privilégios
+- O instalador silencioso agora reabre o aplicativo em modo de usuário padrão após concluir uma atualização, mantendo a consistência com a execução sem elevação permanente.
+
+### Consolidado da Série 2.0 (Estável)
+- Execução em modo de usuário padrão com elevação sob demanda apenas para ações administrativas (`#14`).
+- Inicialização com o Windows e opção **Iniciar minimizado** via pasta Inicializar do usuário, sem solicitar UAC e sincronizadas com o menu da bandeja (`#16`, `#19`).
+- Renomeação completa de **Overlay** para **Monitor de Desempenho**, com indicador de ativo/inativo na bandeja (`#17`, `#18`).
+- Seletor de **Tema (Escuro / Claro)**, **Escala de texto** (90% a 125%) e posicionamento de janela compatível com múltiplos monitores (`#11`).
+
+### Qualidade
+- **54/54 testes unitários** aprovados em `Release`.
+
 ## [v2.0.1-beta2]
 
 ### Inicialização com o Windows sem Elevação

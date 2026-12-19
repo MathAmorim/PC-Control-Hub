@@ -55,10 +55,10 @@ public partial class HsvColorPicker : UserControl
                 Margin = new Thickness(0, 0, 8, 6),
                 Cursor = Cursors.Hand,
                 Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2B3038")),
                 BorderThickness = new Thickness(1),
                 ToolTip = hex
             };
+            swatch.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
             swatch.MouseLeftButtonDown += (_, _) =>
             {
                 SetHex(hex);

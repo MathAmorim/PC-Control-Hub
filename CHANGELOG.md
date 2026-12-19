@@ -2,6 +2,16 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v1.5.1]
+
+### Atualizador
+- Removida a linha técnica de origem do instalador no modal de atualização.
+- Notas da versão agora são exibidas completas e formatadas sem sintaxe bruta de Markdown (`##`, `**`, `` ` ``).
+- Adicionada barra de rolagem (`ScrollViewer`) ao modal para comportar notas extensas sem cortar o texto.
+
+### Qualidade
+- **48/48 testes unitários** aprovados em `Release`.
+
 ## [v1.5.0]
 
 ### Monitor de FPS e Overlay

@@ -2,6 +2,23 @@
 
 Todas as mudanças relevantes do **PC Control Hub** são documentadas neste arquivo.
 
+## [v2.1.0]
+
+### Monitor de Desempenho e Sensores de CPU sem UAC
+- Novo serviço de telemetria em segundo plano (`PCControlHubTelemetry`), instalado e atualizado automaticamente pelo instalador do PC Control Hub e removido na desinstalação.
+- O **Monitor de Desempenho (Overlay + FPS)** e os sensores protegidos de **temperatura, clock e pico de clock da CPU** agora funcionam normalmente em **modo de usuário padrão (sem pedir UAC)**, mantendo captura via ETW (100% compatível com anti-cheats, sem injeção de DLL).
+- Economia de recursos em repouso: o serviço ativa a sessão ETW e a coleta de sensores somente sob demanda e desliga automaticamente após 10 segundos de inatividade.
+- Adicionado controle de **Opacidade geral** (20% a 100%) ao lado da **Opacidade do fundo**, aplicado em tempo real na pré-visualização e no overlay sobre jogos.
+- Para uso portátil, foi adicionado o botão **Ativar serviço de telemetria** quando o serviço ainda não estiver instalado.
+
+### Auditoria e Ajustes de Privilégios (UAC)
+- **Removido UAC desnecessário:** alternar o **Plano de Energia** agora funciona diretamente sem solicitar UAC.
+- **Elevação sob demanda corrigida onde faltava:** ajustes do sistema em `HKLM` (mantendo aceleração do mouse em `HKCU` sem UAC), itens de sistema na **Inicialização Limpa** (`HKLM`, Pasta Inicializar comum e tarefas agendadas elevadas), reversão de alterações de `HKLM` no histórico de auditoria e limpeza de cache DNS ao executar a **Revisão Semanal** manualmente.
+- Removida a opção de limpeza automática de memória standby ao iniciar jogos nos **Perfis de Jogos**, mantendo o serviço de telemetria estritamente somente leitura e sem interrupções durante jogos.
+
+### Qualidade
+- **62/62 testes unitários** aprovados em `Release`.
+
 ## [v2.1.0-beta2]
 
 ### Sensores de CPU sem UAC

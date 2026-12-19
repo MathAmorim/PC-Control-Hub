@@ -18,6 +18,9 @@ public sealed class AppSettingsData
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartMinimizedToTray { get; set; }
     public bool IsWindowMaximized { get; set; }
+    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.Dark;
+    public double UiFontScale { get; set; } = 1.0;
+    public WindowPlacementData WindowPlacement { get; set; } = new();
     public WeeklyScheduleConfig WeeklySchedule { get; set; } = new();
     public OverlaySettings Overlay { get; set; } = new();
 }

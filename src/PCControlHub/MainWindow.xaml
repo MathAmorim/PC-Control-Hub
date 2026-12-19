@@ -1606,7 +1606,40 @@
                                               IsChecked="{Binding StartMinimizedToTray}" IsEnabled="{Binding StartWithWindows}"
                                               Foreground="{StaticResource MutedBrush}" Margin="22,0,0,10" />
                                     <CheckBox Content="Minimizar para a bandeja de aplicativos ao fechar a janela"
-                                              IsChecked="{Binding MinimizeToTrayOnClose}" Foreground="{StaticResource InkBrush}" />
+                                              IsChecked="{Binding MinimizeToTrayOnClose}" Foreground="{StaticResource InkBrush}" Margin="0,0,0,14" />
+
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,14">
+                                        <StackPanel>
+                                            <TextBlock Text="Aparência &amp; Acessibilidade" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="Tema:" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0" />
+                                                <ComboBox SelectedIndex="{Binding SelectedThemeIndex}" Width="140" Margin="0,0,18,0"
+                                                          AutomationProperties.Name="Selecionar tema da interface">
+                                                    <ComboBoxItem Content="Escuro" />
+                                                    <ComboBoxItem Content="Claro" />
+                                                </ComboBox>
+                                                <TextBlock Text="Escala de texto:" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0" />
+                                                <Slider Minimum="0.9" Maximum="1.25" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                                        Value="{Binding UiFontScale}" Width="140" VerticalAlignment="Center"
+                                                        AutomationProperties.Name="Escala de texto da interface" />
+                                                <TextBlock Text="{Binding UiFontScaleDisplay}" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}"
+                                                    Content="Reiniciar como administrador"
+                                                    Visibility="{Binding IsRunningStandardUser, Converter={StaticResource BoolToVis}}"
+                                                    Command="{Binding RestartAsAdministratorCommand}" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Privilégios de Execução" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding PrivilegeStatusText}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 

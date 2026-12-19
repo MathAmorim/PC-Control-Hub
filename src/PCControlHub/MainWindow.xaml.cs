@@ -52,6 +52,10 @@ public partial class MainWindow : Window
                 if (_viewModel.SelectedAppsTabIndex == 0) AppsCatalogTab.IsChecked = true;
                 else if (_viewModel.SelectedAppsTabIndex == 1) AppsInstalledTab.IsChecked = true;
             }
+            else if (args.PropertyName == nameof(MainViewModel.UiFontScale))
+            {
+                ApplyUiScale(_viewModel.UiFontScale);
+            }
         };
         ColorPickerControl.ColorChanged += hex => _viewModel.ApplyPickedColor(hex);
 
@@ -74,6 +78,9 @@ public partial class MainWindow : Window
             _viewModel.Dispose();
         };
 
+        ApplySavedWindowPlacement();
+        ApplyUiScale(_viewModel.UiFontScale);
+
         _lastNonMinimizedState = _viewModel.IsWindowMaximized ? WindowState.Maximized : WindowState.Normal;
 
         if (startMinimized)
@@ -86,6 +93,26 @@ public partial class MainWindow : Window
         {
             WindowState = WindowState.Maximized;
         }
+    }
+
+    private void ApplySavedWindowPlacement()
+    {
+        var screens = System.Windows.Forms.Screen.AllScreens
+            .Select(s => new ScreenRect(s.WorkingArea.Left, s.WorkingArea.Top, s.WorkingArea.Width, s.WorkingArea.Height))
+            .ToList();
+        var valid = ThemeAndWindowService.EnsureVisibleOnScreens(_viewModel.GetSavedWindowPlacement(), screens);
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = valid.Left ?? 100;
+        Top = valid.Top ?? 100;
+        Width = valid.Width;
+        Height = valid.Height;
+    }
+
+    private void ApplyUiScale(double scale)
+    {
+        double clamped = Math.Clamp(scale, 0.9, 1.25);
+        if (Content is FrameworkElement root)
+            root.LayoutTransform = Math.Abs(clamped - 1.0) < 0.01 ? Transform.Identity : new ScaleTransform(clamped, clamped);
     }
 
     private void UpdateLiveOverlayPreview(IReadOnlyList<OverlaySectionRenderData> sections, OverlaySettings settings)
@@ -101,6 +128,18 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
+        var bounds = WindowState == WindowState.Normal
+            ? new Rect(Left, Top, Width, Height)
+            : RestoreBounds;
+        _viewModel.SaveWindowPlacement(new WindowPlacementData
+        {
+            Left = bounds.Left,
+            Top = bounds.Top,
+            Width = bounds.Width,
+            Height = bounds.Height,
+            IsMaximized = WindowState == WindowState.Maximized
+        });
+
         if (!_forceExit && _viewModel.MinimizeToTrayOnClose)
         {
             e.Cancel = true;

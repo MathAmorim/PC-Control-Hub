@@ -1,0 +1,246 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Principal;
+using System.Text.Json;
+using PCControlHub.Models;
+
+namespace PCControlHub.Services;
+
+public enum PrivilegedActionKind
+{
+    PurgeStandbyRam,
+    FlushDns,
+    SetPowerPlan,
+    CreateRestorePoint,
+    ConfigureWeeklyReview,
+    ConfigureAutoStart
+}
+
+/// <summary>
+/// Gerencia execução sob demanda de operações privilegiadas com lista fechada (allowlist),
+/// validação estrita de argumentos e tratamento explícito de cancelamento do UAC (#14).
+/// </summary>
+public static class ElevationHelperService
+{
+    public const int UacCancelledErrorCode = 1223;
+
+    public static bool IsCurrentProcessElevated()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(identity);
+            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool TryParseAction(string? raw, out PrivilegedActionKind kind) =>
+        Enum.TryParse(raw, ignoreCase: true, out kind) && Enum.IsDefined(kind);
+
+    public static bool ValidateActionArgument(PrivilegedActionKind kind, string? argument, out string? error)
+    {
+        error = null;
+        switch (kind)
+        {
+            case PrivilegedActionKind.PurgeStandbyRam:
+            case PrivilegedActionKind.FlushDns:
+                return true;
+
+            case PrivilegedActionKind.SetPowerPlan:
+                if (Guid.TryParse(argument, out _)) return true;
+                error = "GUID do plano de energia inválido.";
+                return false;
+
+            case PrivilegedActionKind.CreateRestorePoint:
+                if (string.IsNullOrWhiteSpace(argument) || argument.Length > 120 || argument.IndexOfAny(new[] { '"', '`', '$', ';', '|', '&' }) >= 0)
+                {
+                    error = "Descrição de ponto de restauração inválida.";
+                    return false;
+                }
+                return true;
+
+            case PrivilegedActionKind.ConfigureAutoStart:
+                if (argument is "enable" or "enable-minimized" or "disable") return true;
+                error = "Modo de inicialização automática inválido.";
+                return false;
+
+            case PrivilegedActionKind.ConfigureWeeklyReview:
+                if (argument == "disable") return true;
+                if (!string.IsNullOrWhiteSpace(argument))
+                {
+                    var parts = argument.Split('|');
+                    if (parts.Length == 3
+                        && ScheduledMaintenanceService.TryNormalizeTimeOfDay(parts[1], out _)
+                        && (parts[2] is "0" or "1"))
+                    {
+                        return true;
+                    }
+                }
+                error = "Parâmetros de agenda semanal inválidos.";
+                return false;
+
+            default:
+                error = "Operação privilegiada não autorizada.";
+                return false;
+        }
+    }
+
+    public static async Task<CommandExecutionResult> InvokeElevatedActionAsync(
+        PrivilegedActionKind kind,
+        string? argument = null)
+    {
+        if (!ValidateActionArgument(kind, argument, out string? validationError))
+            return new CommandExecutionResult(-1, false, validationError ?? "Argumento inválido.");
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+            return new CommandExecutionResult(-1, false, "Executável do aplicativo não localizado para elevação sob demanda.");
+
+        string resultFile = Path.Combine(Path.GetTempPath(), $"pch-elev-{Guid.NewGuid():N}.json");
+        try
+        {
+            string safeArg = string.IsNullOrWhiteSpace(argument) ? string.Empty : $" --action-arg \"{argument.Replace("\"", "")}\"";
+            var psi = new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = $"--elevated-action {kind}{safeArg} --result-file \"{resultFile}\"",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            using var proc = Process.Start(psi);
+            if (proc == null)
+                return new CommandExecutionResult(-1, false, "Não foi possível iniciar o auxiliar elevado.");
+
+            await proc.WaitForExitAsync();
+
+            if (File.Exists(resultFile))
+            {
+                string json = await File.ReadAllTextAsync(resultFile);
+                var parsed = JsonSerializer.Deserialize<CommandExecutionResult>(json);
+                if (parsed != null)
+                    return parsed;
+            }
+
+            return proc.ExitCode == 0
+                ? new CommandExecutionResult(0, true, "Operação privilegiada concluída com sucesso.")
+                : new CommandExecutionResult(proc.ExitCode, false, $"A operação privilegiada falhou (código {proc.ExitCode}).");
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == UacCancelledErrorCode)
+        {
+            return new CommandExecutionResult(
+                UacCancelledErrorCode,
+                false,
+                "Elevação cancelada no prompt do Windows (UAC). Nenhuma alteração foi aplicada.");
+        }
+        catch (Exception ex)
+        {
+            return new CommandExecutionResult(-1, false, $"Falha ao solicitar elevação sob demanda: {ex.Message}");
+        }
+        finally
+        {
+            try { if (File.Exists(resultFile)) File.Delete(resultFile); }
+            catch { }
+        }
+    }
+
+    public static async Task<int> ExecuteHelperCommandAsync(string[] args)
+    {
+        string? rawAction = GetArgValue(args, "--elevated-action");
+        string? actionArg = GetArgValue(args, "--action-arg");
+        string? resultFile = GetArgValue(args, "--result-file");
+
+        string? err = null;
+        CommandExecutionResult result;
+        if (!TryParseAction(rawAction, out var kind) || !ValidateActionArgument(kind, actionArg, out err))
+        {
+            result = new CommandExecutionResult(-1, false, err ?? "Operação privilegiada inválida ou não permitida.");
+        }
+        else if (!IsCurrentProcessElevated())
+        {
+            result = new CommandExecutionResult(-1, false, "O auxiliar não está rodando com privilégios administrativos.");
+        }
+        else
+        {
+            var store = new AppDataStore();
+            var logger = new AuditLoggerService(store);
+            result = await ExecuteAllowlistedAsync(kind, actionArg, logger);
+        }
+
+        if (!string.IsNullOrWhiteSpace(resultFile))
+        {
+            try
+            {
+                string json = JsonSerializer.Serialize(result);
+                await File.WriteAllTextAsync(resultFile, json);
+            }
+            catch { }
+        }
+
+        return result.Success ? 0 : (result.ExitCode == 0 ? -1 : result.ExitCode);
+    }
+
+    private static async Task<CommandExecutionResult> ExecuteAllowlistedAsync(
+        PrivilegedActionKind kind,
+        string? arg,
+        AuditLoggerService logger)
+    {
+        switch (kind)
+        {
+            case PrivilegedActionKind.PurgeStandbyRam:
+                var purge = await new MemoryService(logger).PurgeStandbyListAsync();
+                return new CommandExecutionResult(purge.Success ? 0 : -1, purge.Success, purge.Message);
+
+            case PrivilegedActionKind.FlushDns:
+                return await new MaintenanceService(logger).RunMaintenanceCommandAsync("ipconfig.exe", "/flushdns", "Limpar Cache DNS", _ => { });
+
+            case PrivilegedActionKind.SetPowerPlan:
+                Guid planGuid = Guid.Parse(arg!);
+                return await new MaintenanceService(logger).SetPowerPlanAsync(new PowerPlanInfo(planGuid, "Plano selecionado", false));
+
+            case PrivilegedActionKind.CreateRestorePoint:
+                return await new RestorePointService(logger).CreateRestorePointAsync(arg!);
+
+            case PrivilegedActionKind.ConfigureAutoStart:
+                var autoStart = new AutoStartService(logger);
+                return arg switch
+                {
+                    "disable" => await autoStart.SetAutoStartEnabledAsync(false, false),
+                    "enable-minimized" => await autoStart.SetAutoStartEnabledAsync(true, true),
+                    _ => await autoStart.SetAutoStartEnabledAsync(true, false)
+                };
+
+            case PrivilegedActionKind.ConfigureWeeklyReview:
+                var sched = new ScheduledMaintenanceService(logger);
+                if (arg == "disable")
+                    return await sched.SetWeeklyReviewEnabledAsync(false);
+                var parts = arg!.Split('|');
+                var cfg = new WeeklyScheduleConfig
+                {
+                    DayOfWeekCode = parts[0],
+                    TimeOfDay = parts[1],
+                    OnlyWhenUserLoggedOn = parts[2] == "1"
+                };
+                return await sched.SetWeeklyReviewEnabledAsync(true, cfg);
+
+            default:
+                return new CommandExecutionResult(-1, false, "Operação não suportada.");
+        }
+    }
+
+    private static string? GetArgValue(string[] args, string flag)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                return args[i + 1];
+        }
+        return null;
+    }
+}

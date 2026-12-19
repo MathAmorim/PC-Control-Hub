@@ -205,7 +205,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Configurações do Sistema & Bandeja
     [ObservableProperty] private bool _includeBetaUpdates;
     [ObservableProperty] private bool _autoCheckUpdatesOnStartup = true;
+    [ObservableProperty] private int _selectedThemeIndex; // 0=Escuro, 1=Claro
+    [ObservableProperty] private double _uiFontScale = 1.0;
     [ObservableProperty] private bool _startWithWindows;
+
+    public bool IsRunningElevated => ElevationHelperService.IsCurrentProcessElevated();
+    public bool IsRunningStandardUser => !IsRunningElevated;
+    public string PrivilegeStatusText => IsRunningElevated
+        ? "Modo administrador (acesso total a sensores e otimizações)"
+        : "Modo padrão (elevação solicitada sob demanda quando necessário)";
+    public string UiFontScaleDisplay => $"{Math.Round(UiFontScale * 100)}%";
     [ObservableProperty] private bool _minimizeToTrayOnClose;
     [ObservableProperty] private bool _startMinimizedToTray;
     [ObservableProperty]
@@ -353,6 +362,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IncludeBetaUpdates = _settings.IncludeBetaUpdates;
             AutoCheckUpdatesOnStartup = _settings.AutoCheckUpdatesOnStartup;
+            SelectedThemeIndex = _settings.ThemeMode == AppThemeMode.Light ? 1 : 0;
+            UiFontScale = Math.Clamp(_settings.UiFontScale <= 0 ? 1.0 : _settings.UiFontScale, 0.9, 1.25);
             StartWithWindows = _settings.StartWithWindows;
             MinimizeToTrayOnClose = _settings.MinimizeToTrayOnClose;
             StartMinimizedToTray = _settings.StartMinimizedToTray;
@@ -546,6 +557,63 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (_loadingSettings) return;
         _settings.AutoCheckUpdatesOnStartup = value;
         _settingsService.Save(_settings);
+    }
+
+    partial void OnSelectedThemeIndexChanged(int value)
+    {
+        var mode = value == 1 ? AppThemeMode.Light : AppThemeMode.Dark;
+        ThemeAndWindowService.ApplyTheme(mode);
+        if (_loadingSettings) return;
+        _settings.ThemeMode = mode;
+        _settingsService.Save(_settings);
+    }
+
+    partial void OnUiFontScaleChanged(double value)
+    {
+        OnPropertyChanged(nameof(UiFontScaleDisplay));
+        if (_loadingSettings) return;
+        _settings.UiFontScale = Math.Clamp(value, 0.9, 1.25);
+        _settingsService.Save(_settings);
+    }
+
+    public WindowPlacementData GetSavedWindowPlacement()
+    {
+        var p = _settings.WindowPlacement ?? new WindowPlacementData();
+        p.IsMaximized = _settings.IsWindowMaximized;
+        return p;
+    }
+
+    public void SaveWindowPlacement(WindowPlacementData placement)
+    {
+        _settings.WindowPlacement = placement;
+        _settings.IsWindowMaximized = placement.IsMaximized;
+        _settingsService.Save(_settings);
+    }
+
+    [RelayCommand]
+    private void RestartAsAdministrator()
+    {
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath)) return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            System.Windows.Application.Current?.Shutdown();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == ElevationHelperService.UacCancelledErrorCode)
+        {
+            ShowNotice("Elevação cancelada no prompt do Windows (UAC). O aplicativo continua em modo padrão.");
+        }
+        catch (Exception ex)
+        {
+            ShowNotice($"Não foi possível reiniciar como administrador: {ex.Message}", isError: true);
+        }
     }
 
     partial void OnMinimizeToTrayOnCloseChanged(bool value)
@@ -2031,7 +2099,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _settings.WeeklySchedule = cfg;
         _settingsService.Save(_settings);
 
-        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(true, cfg);
+        var res = ElevationHelperService.IsCurrentProcessElevated()
+            ? await _scheduledService.SetWeeklyReviewEnabledAsync(true, cfg)
+            : await ElevationHelperService.InvokeElevatedActionAsync(
+                PrivilegedActionKind.ConfigureWeeklyReview,
+                $"{cfg.DayOfWeekCode}|{cfg.TimeOfDay}|{(cfg.OnlyWhenUserLoggedOn ? "1" : "0")}");
         if (res.Success)
             IsWeeklyReviewEnabled = true;
         ShowNotice(res.Summary, isError: !res.Success);
@@ -2048,7 +2120,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             OnlyWhenUserLoggedOn = WeeklyScheduleOnlyWhenLoggedOn
         };
 
-        var res = await _scheduledService.SetWeeklyReviewEnabledAsync(target, cfg);
+        var res = ElevationHelperService.IsCurrentProcessElevated()
+            ? await _scheduledService.SetWeeklyReviewEnabledAsync(target, cfg)
+            : await ElevationHelperService.InvokeElevatedActionAsync(
+                PrivilegedActionKind.ConfigureWeeklyReview,
+                target ? $"{cfg.DayOfWeekCode}|{cfg.TimeOfDay}|{(cfg.OnlyWhenUserLoggedOn ? "1" : "0")}" : "disable");
         if (res.Success)
         {
             IsWeeklyReviewEnabled = target;

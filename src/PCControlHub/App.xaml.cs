@@ -21,18 +21,18 @@ public partial class App : Application
 
         try
         {
+            if (e.Args.Any(a => string.Equals(a, "--elevated-action", StringComparison.OrdinalIgnoreCase)))
+            {
+                int helperExit = await ElevationHelperService.ExecuteHelperCommandAsync(e.Args);
+                Shutdown(helperExit);
+                return;
+            }
+
             bool isScheduledCleanup = e.Args.Any(a => string.Equals(a, "--scheduled-cleanup", StringComparison.OrdinalIgnoreCase));
 
             if (!isScheduledCleanup && SingleInstanceService.IsAlreadyRunning())
             {
                 new SingleInstanceService().NotifyExistingInstanceToRestore();
-                Shutdown(0);
-                return;
-            }
-
-            if (!IsRunningAsAdministrator() && !e.Args.Any(a => string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
-            {
-                RelaunchElevated(e.Args);
                 Shutdown(0);
                 return;
             }
@@ -43,6 +43,14 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
+
+            // Aplica o tema salvo antes de exibir a janela principal (#11)
+            try
+            {
+                var initialSettings = new AppSettingsService().Load();
+                ThemeAndWindowService.ApplyTheme(initialSettings.ThemeMode);
+            }
+            catch { }
 
             _singleInstance = new SingleInstanceService();
             if (!_singleInstance.TryAcquirePrimary())

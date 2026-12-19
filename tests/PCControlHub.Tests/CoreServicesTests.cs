@@ -948,4 +948,41 @@ public sealed class CoreServicesTests
         Assert.Contains("443", NetworkDiagnosticsService.BuildConclusion(dnsOk: true, icmpOk: true, tcpOk: false));
         Assert.Contains("saudável", NetworkDiagnosticsService.BuildConclusion(dnsOk: true, icmpOk: true, tcpOk: true));
     }
+
+    [Fact]
+    public void ThemeAndWindowService_RepositionsOffScreenWindowOntoConnectedMonitor()
+    {
+        var screens = new[] { new ScreenRect(0, 0, 1920, 1080) };
+
+        // Janela salva em monitor secundário desconectado (X = 2500) deve voltar para área visível
+        var offScreen = new WindowPlacementData { Left = 2500, Top = 100, Width = 1280, Height = 800, IsMaximized = false };
+        var fixedPlacement = ThemeAndWindowService.EnsureVisibleOnScreens(offScreen, screens);
+        Assert.NotNull(fixedPlacement.Left);
+        Assert.NotNull(fixedPlacement.Top);
+        Assert.InRange(fixedPlacement.Left!.Value, 0, 1920 - fixedPlacement.Width);
+        Assert.InRange(fixedPlacement.Top!.Value, 0, 1080 - fixedPlacement.Height);
+
+        // Janela em posição válida é preservada
+        var validPlacement = new WindowPlacementData { Left = 120, Top = 80, Width = 1100, Height = 700, IsMaximized = true };
+        var kept = ThemeAndWindowService.EnsureVisibleOnScreens(validPlacement, screens);
+        Assert.Equal(120, kept.Left);
+        Assert.Equal(80, kept.Top);
+        Assert.True(kept.IsMaximized);
+    }
+
+    [Fact]
+    public void ElevationHelperService_EnforcesStrictAllowlistAndArgumentValidation()
+    {
+        Assert.True(ElevationHelperService.TryParseAction("PurgeStandbyRam", out var kind) && kind == PrivilegedActionKind.PurgeStandbyRam);
+        Assert.False(ElevationHelperService.TryParseAction("RunArbitraryShellCommand", out _));
+
+        Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.SetPowerPlan, Guid.NewGuid().ToString(), out _));
+        Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.SetPowerPlan, "not-a-guid; whoami", out _));
+
+        Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.ConfigureWeeklyReview, "SUN|10:00|1", out _));
+        Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.ConfigureWeeklyReview, "SUN|99:99|1", out _));
+
+        Assert.True(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.CreateRestorePoint, "Antes da otimizacao", out _));
+        Assert.False(ElevationHelperService.ValidateActionArgument(PrivilegedActionKind.CreateRestorePoint, "bad & cmd", out _));
+    }
 }

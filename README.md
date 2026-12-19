@@ -39,8 +39,15 @@ O aplicativo também conta com verificador e instalador integrado de atualizaç�
 ## Requisitos
 
 - Windows 10 ou Windows 11 (64 bits)
-- Privilégios de administrador (solicitados automaticamente ao abrir)
 - `winget` (Instalador de Aplicativo do Windows) para a aba **Instalar Apps**
+
+### Modelo de Privilégios e Elevação sob Demanda
+
+A interface do **PC Control Hub** inicia em **contexto de usuário padrão (`asInvoker`)**, sem exigir elevação administrativa permanente.
+
+- **Operações em contexto padrão:** monitoramento geral, especificações do sistema, testes de monitor/mouse/rede, gerenciamento de backups `.pch`, preferências e busca de atualizações.
+- **Operações privilegiadas (elevação sob demanda via UAC):** limpeza de memória standby, criação de ponto de restauração, alteração de planos de energia, manutenção `sfc`/`DISM`/`flushdns`, configuração de inicialização global (`HKLM`) e agendamento de revisão semanal. A elevação usa uma lista fechada (*allowlist*) com validação estrita de argumentos; cancelar o UAC interrompe a ação sem deixar alterações parciais.
+- **Modo administrador opcional:** em **Configurações**, é possível reiniciar a interface como administrador quando desejar uso contínuo de recursos que exigem sessão ETW/driver (como captura de FPS via ETW ou sensores protegidos).
 
 ---
 
